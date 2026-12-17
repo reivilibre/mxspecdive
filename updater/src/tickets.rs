@@ -117,6 +117,61 @@ fn ticket(
     }
 }
 
+/// How many open tickets mention each endpoint (`api/operationId`) and
+/// event type: a measure of where the trouble is, to review there first.
+#[derive(Debug, Default)]
+pub struct Heat {
+    endpoints: std::collections::BTreeMap<String, u32>,
+    events: std::collections::BTreeMap<String, u32>,
+}
+
+impl Heat {
+    pub fn load(store: &Store) -> Result<Heat> {
+        let mut heat = Heat::default();
+        for rel in crate::reanchor::anchored_files(store)? {
+            if !rel.starts_with("tickets/") {
+                continue;
+            }
+            let Some(ticket) = store.read_toml::<Ticket>(&rel)? else {
+                continue;
+            };
+            if ticket.state != crate::model::PullState::Open {
+                continue;
+            }
+            for endpoint in ticket.mentions.endpoints {
+                *heat.endpoints.entry(endpoint).or_default() += 1;
+            }
+            for event in ticket.mentions.events {
+                *heat.events.entry(event).or_default() += 1;
+            }
+        }
+        Ok(heat)
+    }
+
+    pub fn of_area(&self, spec: &Spec, area: &crate::spec::areas::Area) -> u32 {
+        let endpoints: u32 = area
+            .operations
+            .iter()
+            .map(|(api, id)| {
+                self.endpoints
+                    .get(&format!("{api}/{id}"))
+                    .copied()
+                    .unwrap_or(0)
+            })
+            .sum();
+        let types: BTreeSet<&str> = area
+            .events
+            .iter()
+            .filter_map(|name| spec.events.get(name).map(|e| e.event_type.as_str()))
+            .collect();
+        let events: u32 = types
+            .iter()
+            .map(|t| self.events.get(*t).copied().unwrap_or(0))
+            .sum();
+        endpoints + events
+    }
+}
+
 /// What a ticket can mention: MSC numbers, endpoint paths and event types.
 pub struct Vocabulary {
     /// `(needle, endpoint key)`: the path after the version, e.g.
