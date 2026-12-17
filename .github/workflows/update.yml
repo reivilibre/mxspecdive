@@ -36,10 +36,10 @@ jobs:
       MSD_SCRATCH: /__w/_temp/msd-scratch
       MSD_HOST_PATH_MAP: /__w=/home/runner/work
       MSD_PLAYPEN_IMAGE: ghcr.io/${{ github.repository_owner }}/mxspecdive-playpen:main
-      GIT_AUTHOR_NAME: mxspecdive-bot
-      GIT_AUTHOR_EMAIL: mxspecdive-bot@users.noreply.github.com
-      GIT_COMMITTER_NAME: mxspecdive-bot
-      GIT_COMMITTER_EMAIL: mxspecdive-bot@users.noreply.github.com
+      GIT_AUTHOR_NAME: mxspecdive updater
+      GIT_AUTHOR_EMAIL: bot@noreply.librepush.net
+      GIT_COMMITTER_NAME: mxspecdive updater
+      GIT_COMMITTER_EMAIL: bot@noreply.librepush.net
     steps:
       - name: Check out the data repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
