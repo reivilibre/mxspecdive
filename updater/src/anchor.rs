@@ -6,6 +6,7 @@
 //! that can't be re-attached ("orphans") need an LLM. Schema anchors are an
 //! operation (or event) plus a JSON Pointer, which are stable on their own.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Characters of context kept either side of a quote.
@@ -17,7 +18,7 @@ const FUZZY_THRESHOLD: f64 = 0.75;
 /// Quotes shorter than this are only ever matched exactly.
 const MIN_FUZZY_CHARS: usize = 12;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextAnchor {
     /// The document quoted: a data repo path such as `msc/4186/text.md`, or
@@ -36,7 +37,7 @@ pub struct TextAnchor {
     pub orphaned: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaAnchor {
     /// For endpoints: the API (`client-server`, `server-server`, ...) and
@@ -52,7 +53,7 @@ pub struct SchemaAnchor {
     pub pointer: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Anchor {
     Text(TextAnchor),

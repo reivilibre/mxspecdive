@@ -3,6 +3,7 @@
 //! block (paragraph) granularity. An MSC's overlay is the diff between the
 //! base spec and the base spec with the MSC's conversion patch applied.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,7 +18,7 @@ pub const SPEC_DOCUMENT_PREFIX: &str = "spec:";
 /// removed and replaced.
 const PAIRING_THRESHOLD: f64 = 0.5;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "change", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Change {
     EndpointAdded {

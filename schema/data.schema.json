@@ -1,0 +1,1673 @@
+{
+  "$defs": {
+    "Advice": {
+      "additionalProperties": false,
+      "description": "LLM-generated advice. Always rendered in the same distinct style with the\nsame standard disclaimer, which the LLM never writes itself.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "Ambiguities": {
+      "additionalProperties": false,
+      "properties": {
+        "ambiguity": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ambiguity"
+          },
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        }
+      },
+      "required": [
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "Ambiguity": {
+      "additionalProperties": false,
+      "properties": {
+        "advice": {
+          "$ref": "#/$defs/Advice"
+        },
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Anchor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category": {
+          "$ref": "#/$defs/AmbiguityCategory"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable slug, kept across reviews.",
+          "type": "string"
+        },
+        "resolved": {
+          "description": "The MSC now answers this; kept so the history is visible.",
+          "type": "boolean"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "severity",
+        "description",
+        "advice"
+      ],
+      "type": "object"
+    },
+    "AmbiguityCategory": {
+      "enum": [
+        "missing-limit",
+        "undefined-behaviour",
+        "missing-error",
+        "contradiction",
+        "unclear-wording",
+        "missing-schema",
+        "other"
+      ],
+      "type": "string"
+    },
+    "Anchor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "document": {
+              "description": "The document quoted: a data repo path such as `msc/4186/text.md`, or\n`spec:<path>` for a file in the matrix-spec checkout.",
+              "type": "string"
+            },
+            "exact": {
+              "type": "string"
+            },
+            "heading": {
+              "description": "ID of the heading the quote sits under, if any.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "text",
+              "type": "string"
+            },
+            "orphaned": {
+              "description": "Set when the anchor could not be re-attached to the current document.",
+              "type": "boolean"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "start": {
+              "description": "Byte offset of `exact` when the anchor was last attached.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "suffix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "document",
+            "prefix",
+            "exact",
+            "suffix",
+            "start"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "api": {
+              "description": "For endpoints: the API (`client-server`, `server-server`, ...) and\noperation ID. For events: the event schema name (`m.room.member`,\n`m.room.message$m.text`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "event": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "schema",
+              "type": "string"
+            },
+            "operation_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pointer": {
+              "description": "JSON Pointer into the resolved operation or event schema.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "pointer"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "AreaEntry": {
+      "additionalProperties": false,
+      "description": "A spec area: the unit the base spec is reviewed and audited in.",
+      "properties": {
+        "dir": {
+          "description": "Where its review files are: `spec-review/<document>/<heading>`.",
+          "type": "string"
+        },
+        "document": {
+          "type": "string"
+        },
+        "end": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "endpoints": {
+          "description": "`api/operationId` of each endpoint it places.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "heading": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "start": {
+          "description": "Byte range of the area's prose in `document` (in the matrix-spec\ncheckout at `spec/meta.toml`'s commit).",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "document",
+        "title",
+        "start",
+        "end",
+        "dir"
+      ],
+      "type": "object"
+    },
+    "AreaIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "items": {
+            "$ref": "#/$defs/AreaEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "area"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "api": {
+              "type": "string"
+            },
+            "change": {
+              "const": "endpoint-added",
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "operation_id": {
+              "type": "string"
+            },
+            "operation_json": {
+              "description": "The resolved operation, as JSON (TOML has no null).",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "route": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "api",
+            "operation_id",
+            "method",
+            "path",
+            "route",
+            "file",
+            "operation_json"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "api": {
+              "type": "string"
+            },
+            "change": {
+              "const": "endpoint-removed",
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "operation_id": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "api",
+            "operation_id",
+            "method",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "change": {
+              "const": "event-added",
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "schema_json": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "event",
+            "file",
+            "schema_json"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "change": {
+              "const": "event-removed",
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "event"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/SchemaAnchor"
+            },
+            "change": {
+              "const": "schema-added",
+              "type": "string"
+            },
+            "new_json": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "anchor",
+            "new_json"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/SchemaAnchor"
+            },
+            "change": {
+              "const": "schema-removed",
+              "type": "string"
+            },
+            "old_json": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "anchor",
+            "old_json"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/SchemaAnchor"
+            },
+            "change": {
+              "const": "schema-changed",
+              "type": "string"
+            },
+            "new_json": {
+              "type": "string"
+            },
+            "old_json": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "anchor",
+            "old_json",
+            "new_json"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextAnchor"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The block the new text follows in the base document, if any."
+            },
+            "change": {
+              "const": "text-inserted",
+              "type": "string"
+            },
+            "document": {
+              "type": "string"
+            },
+            "heading": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "document",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/TextAnchor"
+            },
+            "change": {
+              "const": "text-removed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "anchor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/TextAnchor"
+            },
+            "change": {
+              "const": "text-changed",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "anchor",
+            "text"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CodeReference": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "Conversion": {
+      "additionalProperties": false,
+      "properties": {
+        "alias": {
+          "default": [],
+          "description": "Unstable paths for endpoints the MSC proposes, which also resolve to\nthe endpoint's page.",
+          "items": {
+            "$ref": "#/$defs/EndpointAlias"
+          },
+          "type": "array"
+        },
+        "base_commit": {
+          "description": "The matrix-spec commit `conversion.patch` applies to.",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "description": "Notes from the conversion about what didn't fit the spec's format.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "patch_hash": {
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        }
+      },
+      "required": [
+        "provenance",
+        "base_commit",
+        "patch_hash"
+      ],
+      "type": "object"
+    },
+    "Correlation": {
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TicketLink"
+          },
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "relevant": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provenance",
+        "relevant"
+      ],
+      "type": "object"
+    },
+    "Cursors": {
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RepositoryCursor"
+          },
+          "default": {},
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Divergence": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Anchor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "area": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CodeReference"
+          },
+          "type": "array"
+        },
+        "description": {
+          "type": "string"
+        },
+        "fixed_in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImplementationVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Divergences are never deleted; they are marked fixed instead."
+        },
+        "found_in": {
+          "$ref": "#/$defs/ImplementationVersion"
+        },
+        "id": {
+          "type": "string"
+        },
+        "implementation": {
+          "type": "string"
+        },
+        "msc": {
+          "description": "What the divergence is from: an MSC, or an area of the base spec.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "implementation",
+        "title",
+        "description",
+        "severity",
+        "found_in",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "EndpointAlias": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "stable_path": {
+          "type": "string"
+        },
+        "unstable_path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "stable_path",
+        "unstable_path"
+      ],
+      "type": "object"
+    },
+    "EndpointEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "added_in": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "api": {
+          "type": "string"
+        },
+        "changed_in": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "short_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "api",
+        "operation_id",
+        "method",
+        "path",
+        "section",
+        "route",
+        "file"
+      ],
+      "type": "object"
+    },
+    "EndpointIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "items": {
+            "$ref": "#/$defs/EndpointEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "endpoint"
+      ],
+      "type": "object"
+    },
+    "EventEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "variant": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "event_type",
+        "file"
+      ],
+      "type": "object"
+    },
+    "EventIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "items": {
+            "$ref": "#/$defs/EventEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "type": "object"
+    },
+    "Failure": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inputs_hash": {
+          "description": "Hash of the inputs that failed; a change of inputs resets the count.",
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "inputs_hash",
+        "count",
+        "last_error"
+      ],
+      "type": "object"
+    },
+    "Failures": {
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Failure"
+          },
+          "default": {},
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Gap": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "subject": {
+          "description": "The file or entity concerned.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "kind",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "Gaps": {
+      "additionalProperties": false,
+      "description": "Everything still missing, generated deterministically each run.",
+      "properties": {
+        "gap": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Gap"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ImplementationVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "Mentions": {
+      "additionalProperties": false,
+      "description": "What a ticket mentions, found deterministically. Only tickets that\nmention something go to the ticket correlation profile.",
+      "properties": {
+        "endpoints": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mscs": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "MscMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "exclusion_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head_commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "included": {
+          "description": "Whether the MSC meets the inclusion conditions (its text is kept\neither way).",
+          "type": "boolean"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "proposal_path": {
+          "description": "The proposal file in matrix-spec-proposals, if one was found.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pull_request": {
+          "description": "The pull request's number, which is usually also the MSC number.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/PullState"
+        },
+        "text_hash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "url",
+        "author",
+        "state",
+        "labels",
+        "created_at",
+        "updated_at",
+        "pull_request",
+        "included"
+      ],
+      "type": "object"
+    },
+    "Overlay": {
+      "additionalProperties": false,
+      "properties": {
+        "base_commit": {
+          "type": "string"
+        },
+        "change": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Change"
+          },
+          "type": "array"
+        },
+        "msc": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "patch_hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "msc",
+        "base_commit",
+        "patch_hash"
+      ],
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "What a derived file was made from. A file is stale when the hashes of its\ncurrent inputs differ from these.",
+      "properties": {
+        "generated_at": {
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Input name to content hash (or commit).",
+          "type": "object"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "inputs",
+        "generated_at"
+      ],
+      "type": "object"
+    },
+    "PullState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "RepositoryCursor": {
+      "additionalProperties": false,
+      "properties": {
+        "etag": {
+          "description": "ETag of the first page of the last listing; a 304 means nothing has\nchanged, and costs no rate limit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issues_since": {
+          "description": "`updated_at` of the last issue (or pull request) seen.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SchemaAnchor": {
+      "additionalProperties": false,
+      "properties": {
+        "api": {
+          "description": "For endpoints: the API (`client-server`, `server-server`, ...) and\noperation ID. For events: the event schema name (`m.room.member`,\n`m.room.message$m.text`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pointer": {
+          "description": "JSON Pointer into the resolved operation or event schema.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pointer"
+      ],
+      "type": "object"
+    },
+    "Severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "SourceEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "`spec`, `proposals`, or the implementation's kind (`homeserver`,\n`client`, `client-sdk`, ...).",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "repository",
+        "branch",
+        "commit"
+      ],
+      "type": "object"
+    },
+    "SourceIndex": {
+      "additionalProperties": false,
+      "description": "The pinned source repositories, for the site to show.",
+      "properties": {
+        "source": {
+          "items": {
+            "$ref": "#/$defs/SourceEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "type": "object"
+    },
+    "SpecMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "Support": {
+      "additionalProperties": false,
+      "description": "Only written for implementations whose code mentions the MSC; no file\nmeans no mention.",
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "divergences": {
+          "default": [],
+          "description": "IDs of divergence notes under `divergence/<implementation>/`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CodeReference"
+          },
+          "type": "array"
+        },
+        "implementation": {
+          "type": "string"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/SupportStatus"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unstable_only": {
+          "description": "Implemented, but only behind the unstable prefix or a feature flag.",
+          "type": "boolean"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "implementation",
+        "commit",
+        "status"
+      ],
+      "type": "object"
+    },
+    "SupportStatus": {
+      "enum": [
+        "unknown",
+        "none",
+        "partial",
+        "full"
+      ],
+      "type": "string"
+    },
+    "TextAnchor": {
+      "additionalProperties": false,
+      "properties": {
+        "document": {
+          "description": "The document quoted: a data repo path such as `msc/4186/text.md`, or\n`spec:<path>` for a file in the matrix-spec checkout.",
+          "type": "string"
+        },
+        "exact": {
+          "type": "string"
+        },
+        "heading": {
+          "description": "ID of the heading the quote sits under, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "orphaned": {
+          "description": "Set when the anchor could not be re-attached to the current document.",
+          "type": "boolean"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "start": {
+          "description": "Byte offset of `exact` when the anchor was last attached.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "suffix": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "document",
+        "prefix",
+        "exact",
+        "suffix",
+        "start"
+      ],
+      "type": "object"
+    },
+    "Thread": {
+      "additionalProperties": false,
+      "description": "An unresolved review thread on the MSC's pull request.",
+      "properties": {
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAnchor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "author": {
+          "type": "string"
+        },
+        "comment_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "outdated": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "url",
+        "author",
+        "created_at",
+        "comment_count",
+        "excerpt"
+      ],
+      "type": "object"
+    },
+    "Threads": {
+      "additionalProperties": false,
+      "properties": {
+        "thread": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Thread"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Ticket": {
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "description": "Possibly truncated.",
+          "type": "string"
+        },
+        "correlation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correlation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mentions": {
+          "$ref": "#/$defs/Mentions"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/PullState"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "number",
+        "title",
+        "url",
+        "state",
+        "labels",
+        "author",
+        "created_at",
+        "updated_at",
+        "body",
+        "mentions"
+      ],
+      "type": "object"
+    },
+    "TicketLink": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Anchor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "api": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "msc": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "operation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Every kind of file in the data repo (`files`), with the schemas of the structured ones (`$defs`). TOML files are described as their JSON equivalents. Fields that are absent take their default: empty lists, `false`, or no value.",
+  "files": [
+    {
+      "description": "The pinned source repositories and their commits.",
+      "format": "toml",
+      "path": "sources.toml",
+      "schema": "#/$defs/SourceIndex"
+    },
+    {
+      "description": "A source repository, as a git submodule. The site reads the spec's prose from `sources/matrix-spec/content/**.md` (Hugo markdown); spec areas give byte ranges into those files.",
+      "format": "directory",
+      "path": "sources/{source}"
+    },
+    {
+      "description": "The matrix-spec commit everything under `spec/` was exported from.",
+      "format": "toml",
+      "path": "spec/meta.toml",
+      "schema": "#/$defs/SpecMeta"
+    },
+    {
+      "description": "Every endpoint (operation) of the base spec, with its site route.",
+      "format": "toml",
+      "path": "spec/endpoints.toml",
+      "schema": "#/$defs/EndpointIndex"
+    },
+    {
+      "description": "An OpenAPI operation object, with path-level parameters merged in and every `$ref` inlined.",
+      "format": "json",
+      "path": "spec/operations/{api}/{operationId}.json"
+    },
+    {
+      "description": "Every event schema of the base spec.",
+      "format": "toml",
+      "path": "spec/events.toml",
+      "schema": "#/$defs/EventIndex"
+    },
+    {
+      "description": "An event's JSON Schema, with every `$ref` inlined. `{name}` is the event type, then `$` and the variant (e.g. a `msgtype`) if any.",
+      "format": "json",
+      "path": "spec/events/{name}.json"
+    },
+    {
+      "description": "The spec split into areas: the unit it is reviewed and audited in.",
+      "format": "toml",
+      "path": "spec/areas.toml",
+      "schema": "#/$defs/AreaIndex"
+    },
+    {
+      "description": "An MSC's pull request metadata, and whether it is included.",
+      "format": "toml",
+      "path": "msc/{number}/meta.toml",
+      "schema": "#/$defs/MscMeta"
+    },
+    {
+      "description": "The MSC's proposal text, as of its pull request's head. Kept for excluded MSCs too.",
+      "format": "markdown",
+      "path": "msc/{number}/text.md"
+    },
+    {
+      "description": "Unresolved review threads, anchored to the text where possible.",
+      "format": "toml",
+      "path": "msc/{number}/threads.toml",
+      "schema": "#/$defs/Threads"
+    },
+    {
+      "description": "The MSC as a git patch against matrix-spec.",
+      "format": "patch",
+      "path": "msc/{number}/conversion.patch"
+    },
+    {
+      "description": "About `conversion.patch`: its base commit and unstable aliases.",
+      "format": "toml",
+      "path": "msc/{number}/conversion.toml",
+      "schema": "#/$defs/Conversion"
+    },
+    {
+      "description": "The semantic diff `conversion.patch` makes to the base spec.",
+      "format": "toml",
+      "path": "msc/{number}/overlay.toml",
+      "schema": "#/$defs/Overlay"
+    },
+    {
+      "description": "The MSC's ambiguity review, with advice.",
+      "format": "toml",
+      "path": "msc/{number}/ambiguities.toml",
+      "schema": "#/$defs/Ambiguities"
+    },
+    {
+      "description": "An implementation's support for the MSC. Only present where the implementation's code mentions it.",
+      "format": "toml",
+      "path": "msc/{number}/support/{implementation}.toml",
+      "schema": "#/$defs/Support"
+    },
+    {
+      "description": "A spec area's ambiguity review. `spec-review/{area}` is the area's `dir`.",
+      "format": "toml",
+      "path": "spec-review/{area}/ambiguities.toml",
+      "schema": "#/$defs/Ambiguities"
+    },
+    {
+      "description": "An implementation's adherence to a spec area.",
+      "format": "toml",
+      "path": "spec-review/{area}/support/{implementation}.toml",
+      "schema": "#/$defs/Support"
+    },
+    {
+      "description": "Where an implementation diverges from an MSC or the spec. Never deleted: fixed ones have `fixed_in`.",
+      "format": "toml",
+      "path": "divergence/{implementation}/{id}.toml",
+      "schema": "#/$defs/Divergence"
+    },
+    {
+      "description": "An issue, what it mentions, and where it is relevant.",
+      "format": "toml",
+      "path": "tickets/{forge}/{owner}/{repo}/{number}.toml",
+      "schema": "#/$defs/Ticket"
+    },
+    {
+      "description": "Everything still missing, to work through.",
+      "format": "toml",
+      "path": "gaps.toml",
+      "schema": "#/$defs/Gaps"
+    },
+    {
+      "description": "API cursors.",
+      "format": "toml",
+      "internal": true,
+      "path": "state/cursors.toml",
+      "schema": "#/$defs/Cursors"
+    },
+    {
+      "description": "LLM job failure counts.",
+      "format": "toml",
+      "internal": true,
+      "path": "state/failures.toml",
+      "schema": "#/$defs/Failures"
+    },
+    {
+      "description": "The agent's own notes, per kind of job.",
+      "format": "directory",
+      "internal": true,
+      "path": "agent-memory/{scope}"
+    }
+  ],
+  "title": "Matrix Spec Dive data repo"
+}

@@ -18,6 +18,7 @@ mod overlay;
 mod playpen;
 mod proxy;
 mod reanchor;
+mod schema;
 mod sources;
 mod spec;
 mod store;
@@ -65,6 +66,8 @@ struct Cli {
 enum Command {
     /// Check that the configuration parses.
     CheckConfig,
+    /// Print the data repo's schema (as committed in `schema/`).
+    Schema,
     /// Bring the source submodules up to date.
     Sources,
     /// Export the base spec as structured data.
@@ -92,6 +95,10 @@ enum Command {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
+    if let Command::Schema = cli.command {
+        print!("{}", schema::render());
+        return Ok(());
+    }
     let config = Config::load(&cli.config)?;
 
     if let Command::CheckConfig = cli.command {
@@ -117,7 +124,7 @@ fn main() -> Result<()> {
     ));
 
     match cli.command {
-        Command::CheckConfig | Command::Proxy => unreachable!("handled above"),
+        Command::CheckConfig | Command::Schema | Command::Proxy => unreachable!("handled above"),
         Command::Sources => sources::bump_all(&mut store, &config, &mut forges)?,
         Command::ExportSpec => {
             let (spec, commit) = load_spec(&store, &config)?;
