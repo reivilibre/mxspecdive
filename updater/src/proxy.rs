@@ -287,13 +287,13 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/json")
         .to_owned();
-    log::info!("proxy: {method} {path} -> {status}");
-    let reader = UsageTap::new(
+    let mut reader = UsageTap::new(
         response.into_body().into_reader(),
         Arc::clone(usage),
         upstream.protocol,
         !content_type.contains("event-stream"),
     );
+    reader.label = format!("{method} {path} -> {status}");
     let headers = vec![
         tiny_http::Header::from_bytes("Content-Type", content_type.as_bytes())
             .expect("valid header"),
@@ -313,6 +313,8 @@ struct UsageTap<R> {
     inner: R,
     usage: Arc<Usage>,
     protocol: LlmProtocol,
+    /// Names the call in the log line written when it ends.
+    label: String,
     /// A plain JSON body is parsed whole; an event stream line by line.
     whole: bool,
     buffer: Vec<u8>,
@@ -382,6 +384,7 @@ impl<R> UsageTap<R> {
             inner,
             usage,
             protocol,
+            label: String::new(),
             whole,
             buffer: Vec::new(),
             counts: TokenCounts::default(),
@@ -427,7 +430,11 @@ impl<R> Drop for UsageTap<R> {
         }
         let tally = self.counts.tally(self.protocol);
         let run_tokens = self.usage.record(&tally);
-        log::info!("proxy: {} tokens ({run_tokens} this run)", tally.tokens());
+        log::debug!(
+            "proxy: {}: {} tokens ({run_tokens} this run)",
+            self.label,
+            tally.tokens()
+        );
     }
 }
 
