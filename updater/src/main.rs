@@ -149,12 +149,14 @@ fn main() -> Result<()> {
             // Planning needs no LLM: a playpen that is never started.
             let playpen = playpen::Playpen::new(&config.playpen, &config.llm, 0, "", "plan")?;
             let model = std::env::var("MSD_LLM_MODEL").unwrap_or_default();
+            let usage = proxy::Usage::default();
             let ctx = jobs::Context {
                 config: &config,
                 store: &mut store,
                 spec: &spec,
                 spec_commit: commit,
                 playpen: &playpen,
+                usage: &usage,
                 scratch: cli.scratch.clone(),
                 model,
             };
@@ -229,10 +231,11 @@ fn run_jobs(
         spec,
         spec_commit: commit,
         playpen: &playpen,
+        usage: &proxy.usage,
         scratch: cli.scratch.canonicalize()?,
         model: secrets.model.clone(),
     };
-    jobs::run(&mut ctx, &proxy.usage)?;
+    jobs::run(&mut ctx)?;
     log::info!(
         "LLM usage this run: {} request(s), {} token(s)",
         proxy

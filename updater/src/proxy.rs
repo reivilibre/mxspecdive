@@ -39,7 +39,8 @@ const FORWARDED_HEADERS: [&str; 5] = [
     "openai-beta",
 ];
 
-#[derive(Debug)]
+/// The default has no budget at all, for runs that make no LLM calls.
+#[derive(Debug, Default)]
 pub struct Usage {
     pub tokens: AtomicU64,
     pub requests: AtomicU64,

@@ -221,6 +221,8 @@ pub struct Context<'a> {
     pub spec: &'a Spec,
     pub spec_commit: String,
     pub playpen: &'a Playpen,
+    /// LLM usage this run, as the proxy counts it.
+    pub usage: &'a Usage,
     /// Where job workspaces are made. Must be bind-mountable (see
     /// `MSD_HOST_PATH_MAP`).
     pub scratch: PathBuf,
@@ -387,7 +389,7 @@ fn profile_cap(config: &Config, profile: Profile) -> Option<u32> {
 }
 
 /// Works through the queue until it is empty or a budget is spent.
-pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
+pub fn run(ctx: &mut Context) -> Result<()> {
     let started = Instant::now();
     let wall = Duration::from_secs(ctx.config.budget.max_wall_minutes * 60);
     let jobs = plan(ctx)?;
@@ -405,7 +407,7 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
             log::info!("wall-clock budget spent");
             break;
         }
-        if usage.exhausted() {
+        if ctx.usage.exhausted() {
             log::info!("LLM budget spent");
             break;
         }
@@ -460,7 +462,7 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
                 ctx.store.write_toml(FAILURES, &failures)?;
                 ctx.store
                     .commit(&[FAILURES], &format!("state: record failure of {key}"))?;
-                if usage.exhausted() {
+                if ctx.usage.exhausted() {
                     break;
                 }
             }
