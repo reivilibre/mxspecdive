@@ -5,6 +5,7 @@ export default defineConfig({
   output: "static",
   trailingSlash: "ignore",
   build: { format: "directory" },
+  // TODO: a custom 404 page, if the hosting ever supports one (TODO.md).
   // Pages are built from the data repo, not from content collections.
   devToolbar: { enabled: false },
 });

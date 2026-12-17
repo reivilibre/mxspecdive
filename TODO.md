@@ -12,5 +12,12 @@
   tokens.
 - Anchor relocation gives up on passages it can't place by recording a job
   failure; a dedicated "gone" marker on anchors would be clearer.
-- The web builder image only has Node; the web side should add whatever its
-  build needs (Pagefind comes through npm).
+- Custom 404 page: the hosting serves static files only, so the site has
+  none (see the `TODO` in `web/astro.config.ts`). The site never redirects.
+- A Tufte-style sidenotes mode for notes on wide screens; for now notes are
+  markers (with a peek on hover or focus) linking to a list after the text.
+- Room version pills (`room v9`): the data has no structured room versions
+  yet, so only spec version pills are shown.
+- PR #4379 is stored as "MSC 0": its proposal file is the template
+  (`0000-proposal-template.md`), so the number falls back to 0. Pull requests
+  whose number comes out as 0 should probably be skipped.
