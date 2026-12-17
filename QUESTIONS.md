@@ -9,10 +9,14 @@ component, so `/api/client/versions` would be both their canonical route and an
 abbreviation route. **Chosen:** a literal `unversioned` placeholder:
 `/api/client/unversioned/versions`, `/api/well-known/unversioned/matrix/client`.
 
-## Do merged MSCs count as "not closed"?
+## Which MSCs are included
 
-**Chosen:** yes. Merged MSCs are included; only MSCs closed without merging
-are excluded (as are those numbered 2000 or below). Text is kept for all.
+**Decided:** an MSC is excluded if it was closed without merging, is numbered
+2000 or below, or is already in matrix-spec `main` (which the site renders).
+"In the spec" means the `merged` label, which marks an MSC whose *spec* PR
+has merged; the MSC's own PR merging after FCP doesn't count. The label is
+applied by hand, so `msd.toml` has `in_spec` / `not_in_spec` overrides. Text
+is kept for every MSC.
 
 ## MSC number vs pull request number
 
