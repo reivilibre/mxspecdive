@@ -10,6 +10,7 @@ mod git;
 mod hashing;
 mod http;
 mod model;
+mod sources;
 mod spec;
 mod store;
 
