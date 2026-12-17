@@ -1,0 +1,11 @@
+{
+  "extends": ["astro/tsconfigs/strict", "@tsconfig/strictest/tsconfig.json"],
+  "compilerOptions": {
+    // Scripts and tests run directly under Node's type stripping.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  },
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist", "node_modules"]
+}

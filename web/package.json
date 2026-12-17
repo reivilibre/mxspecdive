@@ -1,0 +1,36 @@
+{
+  "name": "mxspecdive-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "schema-types": "node scripts/schema-types.ts ../schema/data.schema.json src/data/schema.ts",
+    "check": "astro check",
+    "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "dev": "astro dev",
+    "build": "astro build && pagefind --site dist"
+  },
+  "dependencies": {
+    "@knadh/oat": "1.1.0",
+    "@lucide/astro": "1.94.0",
+    "ajv": "8.20.0",
+    "astro": "7.5.2",
+    "rehype-raw": "7.0.0",
+    "rehype-sanitize": "6.0.0",
+    "rehype-stringify": "10.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "remark-rehype": "11.1.2",
+    "smol-toml": "1.9.1",
+    "unified": "11.0.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@tsconfig/strictest": "2.0.9",
+    "@types/node": "24.19.5",
+    "pagefind": "1.6.0",
+    "typescript": "6.0.3"
+  }
+}
