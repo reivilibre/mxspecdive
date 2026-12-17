@@ -80,6 +80,16 @@ pub struct MscConfig {
     /// MSCs at or below this number are not processed further (their text is
     /// still kept).
     pub min_number: u32,
+    /// The label marking an MSC whose spec PR has merged, i.e. that is
+    /// already in matrix-spec `main` (which the site renders). Such MSCs are
+    /// not processed further (their text is still kept).
+    pub in_spec_label: String,
+    /// MSCs known to be in the spec despite lacking the label.
+    #[serde(default)]
+    pub in_spec: Vec<u32>,
+    /// MSCs known not to be (wholly) in the spec despite having the label.
+    #[serde(default)]
+    pub not_in_spec: Vec<u32>,
     /// Labels that put an MSC in the top priority tier.
     pub fcp_labels: Vec<String>,
     /// Most MSC listing pages fetched in one run; the cursor carries on next

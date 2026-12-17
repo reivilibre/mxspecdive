@@ -4,7 +4,7 @@
 use anyhow::{Context, Result};
 
 use crate::anchor::{self, TextAnchor};
-use crate::config::Config;
+use crate::config::{Config, MscConfig};
 use crate::forge::{Forges, Issue, ReviewThread};
 use crate::git::{git, git_ok, show_file};
 use crate::hashing::hash_str;
@@ -105,13 +105,7 @@ fn ingest_one(
         (Some(commit), Some(path)) => show_file(&checkout, commit, path),
         _ => None,
     };
-    let exclusion_reason = if issue.state == PullState::Closed {
-        Some("closed without merging".to_owned())
-    } else if number <= config.mscs.min_number {
-        Some(format!("MSC number not above {}", config.mscs.min_number))
-    } else {
-        None
-    };
+    let exclusion_reason = exclusion_reason(&config.mscs, number, issue.state, &issue.labels);
     let meta = MscMeta {
         number,
         title: issue.title.clone(),
@@ -270,6 +264,17 @@ fn line_range(text: &str, line: u32) -> Option<(usize, usize)> {
     (!text[start..end].trim().is_empty()).then_some((start, end))
 }
 
+/// Why an MSC isn't processed further, if it isn't: closed without merging,
+/// numbered too low, or already in the spec.
+pub fn exclusion_reason(
+    config: &MscConfig,
+    number: u32,
+    state: PullState,
+    labels: &[String],
+) -> Option<String> {
+    todo!()
+}
+
 /// The included MSCs, by number.
 pub fn included(store: &Store) -> Result<Vec<MscMeta>> {
     let mut out = Vec::new();
@@ -306,5 +311,39 @@ mod tests {
         assert_eq!(line_range(text, 3), None);
         assert_eq!(line_range(text, 4).map(|(s, e)| &text[s..e]), Some("four"));
         assert_eq!(line_range(text, 9), None);
+    }
+
+    fn msc_config(in_spec: Vec<u32>, not_in_spec: Vec<u32>) -> MscConfig {
+        let mut config = Config::load(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../msd.toml"
+        )))
+        .unwrap()
+        .mscs;
+        config.in_spec = in_spec;
+        config.not_in_spec = not_in_spec;
+        config
+    }
+
+    fn labels(names: &[&str]) -> Vec<String> {
+        names.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn exclusion_rules() {
+        let config = msc_config(vec![4001], vec![4002]);
+        let open = PullState::Open;
+        let merged = PullState::Merged;
+        assert_eq!(exclusion_reason(&config, 4000, open, &labels(&["proposal"])), None);
+        // The MSC's own PR merging (after FCP) isn't being in the spec.
+        assert_eq!(exclusion_reason(&config, 4000, merged, &labels(&["spec-pr-missing"])), None);
+        assert!(exclusion_reason(&config, 4000, PullState::Closed, &[]).is_some());
+        assert!(exclusion_reason(&config, 1999, open, &[]).is_some());
+
+        let in_spec = exclusion_reason(&config, 4000, merged, &labels(&["merged"])).unwrap();
+        assert!(in_spec.contains("in the spec"), "{in_spec}");
+        // Overrides win over the label, either way.
+        assert!(exclusion_reason(&config, 4001, merged, &labels(&["spec-pr-in-review"])).is_some());
+        assert_eq!(exclusion_reason(&config, 4002, merged, &labels(&["merged"])), None);
     }
 }

@@ -18,6 +18,11 @@ slug = "matrix-org/matrix-spec-proposals"
 branch = "main"
 path = "sources/matrix-spec-proposals"
 min_number = 2000
+# MSCs already in matrix-spec `main` aren't processed further. The label is
+# applied by hand, so it can be overridden either way, by MSC number.
+in_spec_label = "merged"
+in_spec = []
+not_in_spec = []
 fcp_labels = ["proposed-final-comment-period", "final-comment-period"]
 max_pages_per_run = 20
 
