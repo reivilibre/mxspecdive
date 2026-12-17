@@ -5,6 +5,7 @@
       "description": "LLM-generated advice. Always rendered in the same distinct style with the\nsame standard disclaimer, which the LLM never writes itself.",
       "properties": {
         "text": {
+          "description": "Markdown.",
           "type": "string"
         }
       },
@@ -18,6 +19,7 @@
       "properties": {
         "ambiguity": {
           "default": [],
+          "description": "LLM output: gaps and ambiguities found, each with advice.",
           "items": {
             "$ref": "#/$defs/Ambiguity"
           },
@@ -36,7 +38,8 @@
       "additionalProperties": false,
       "properties": {
         "advice": {
-          "$ref": "#/$defs/Advice"
+          "$ref": "#/$defs/Advice",
+          "description": "What implementations should do meanwhile."
         },
         "anchor": {
           "anyOf": [
@@ -46,12 +49,14 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Where it applies, if it could be placed."
         },
         "category": {
           "$ref": "#/$defs/AmbiguityCategory"
         },
         "description": {
+          "description": "What is unclear or missing (markdown).",
           "type": "string"
         },
         "id": {
@@ -66,6 +71,7 @@
           "$ref": "#/$defs/Severity"
         },
         "title": {
+          "description": "Plain text.",
           "type": "string"
         }
       },
@@ -80,6 +86,7 @@
       "type": "object"
     },
     "AmbiguityCategory": {
+      "description": "What kind of gap an ambiguity is.",
       "enum": [
         "missing-limit",
         "undefined-behaviour",
@@ -92,15 +99,18 @@
       "type": "string"
     },
     "Anchor": {
+      "description": "Where an annotation applies.",
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "A quote from a document (a W3C Web Annotation quote selector plus a\nposition hint).",
           "properties": {
             "document": {
               "description": "The document quoted: a data repo path such as `msc/4186/text.md`, or\n`spec:<path>` for a file in the matrix-spec checkout.",
               "type": "string"
             },
             "exact": {
+              "description": "The quoted text, verbatim from the document's source (markdown).",
               "type": "string"
             },
             "heading": {
@@ -119,6 +129,7 @@
               "type": "boolean"
             },
             "prefix": {
+              "description": "Up to 32 characters before the quote.",
               "type": "string"
             },
             "start": {
@@ -128,6 +139,7 @@
               "type": "integer"
             },
             "suffix": {
+              "description": "Up to 32 characters after the quote.",
               "type": "string"
             }
           },
@@ -143,6 +155,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "A place in an endpoint's or event's schema.",
           "properties": {
             "api": {
               "description": "For endpoints: the API (`client-server`, `server-server`, ...) and\noperation ID. For events: the event schema name (`m.room.member`,\n`m.room.message$m.text`).",
@@ -152,6 +165,7 @@
               ]
             },
             "event": {
+              "description": "See `api`.",
               "type": [
                 "string",
                 "null"
@@ -162,6 +176,7 @@
               "type": "string"
             },
             "operation_id": {
+              "description": "See `api`.",
               "type": [
                 "string",
                 "null"
@@ -189,6 +204,7 @@
           "type": "string"
         },
         "document": {
+          "description": "The markdown file, relative to the matrix-spec checkout.",
           "type": "string"
         },
         "end": {
@@ -204,18 +220,21 @@
           "type": "array"
         },
         "events": {
+          "description": "Names of the event schemas it places.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "heading": {
+          "description": "ID of the heading the area starts at.",
           "type": [
             "string",
             "null"
           ]
         },
         "id": {
+          "description": "`client-server-api/modules/room_upgrades#room-upgrades`: the\ndocument, then the heading ID (or `intro` for text before the first).",
           "type": "string"
         },
         "start": {
@@ -225,6 +244,7 @@
           "type": "integer"
         },
         "title": {
+          "description": "Plain text.",
           "type": "string"
         }
       },
@@ -254,9 +274,11 @@
       "type": "object"
     },
     "Change": {
+      "description": "One semantic change an MSC makes to the base spec. Schemas and\noperations are JSON strings, since TOML has no null.",
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "A new endpoint, at its proposed stable path.",
           "properties": {
             "api": {
               "type": "string"
@@ -266,6 +288,7 @@
               "type": "string"
             },
             "file": {
+              "description": "The OpenAPI file it is in, relative to the matrix-spec checkout.",
               "type": "string"
             },
             "method": {
@@ -282,6 +305,7 @@
               "type": "string"
             },
             "route": {
+              "description": "Its canonical site route, as for base spec endpoints.",
               "type": "string"
             }
           },
@@ -334,12 +358,15 @@
               "type": "string"
             },
             "event": {
+              "description": "The event schema name, as in `spec/events.toml`.",
               "type": "string"
             },
             "file": {
+              "description": "The schema file, relative to the matrix-spec checkout.",
               "type": "string"
             },
             "schema_json": {
+              "description": "The resolved event schema, as JSON.",
               "type": "string"
             }
           },
@@ -370,6 +397,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "A value (usually a property's schema) added at `anchor`.",
           "properties": {
             "anchor": {
               "$ref": "#/$defs/SchemaAnchor"
@@ -379,6 +407,7 @@
               "type": "string"
             },
             "new_json": {
+              "description": "The added value, as JSON.",
               "type": "string"
             }
           },
@@ -400,6 +429,7 @@
               "type": "string"
             },
             "old_json": {
+              "description": "The removed value, as JSON.",
               "type": "string"
             }
           },
@@ -412,6 +442,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "A scalar (or array) value replaced, such as a `maxLength`.",
           "properties": {
             "anchor": {
               "$ref": "#/$defs/SchemaAnchor"
@@ -437,6 +468,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "New prose: a block (paragraph, heading or code) or a run of them.",
           "properties": {
             "after": {
               "anyOf": [
@@ -454,15 +486,18 @@
               "type": "string"
             },
             "document": {
+              "description": "`spec:<path>` of the matrix-spec document.",
               "type": "string"
             },
             "heading": {
+              "description": "ID of the heading the new text sits under in the patched document.",
               "type": [
                 "string",
                 "null"
               ]
             },
             "text": {
+              "description": "The inserted markdown.",
               "type": "string"
             }
           },
@@ -475,6 +510,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "A block of the base document removed.",
           "properties": {
             "anchor": {
               "$ref": "#/$defs/TextAnchor"
@@ -492,15 +528,18 @@
         },
         {
           "additionalProperties": false,
+          "description": "A block of the base document reworded.",
           "properties": {
             "anchor": {
-              "$ref": "#/$defs/TextAnchor"
+              "$ref": "#/$defs/TextAnchor",
+              "description": "The block as it is in the base document."
             },
             "change": {
               "const": "text-changed",
               "type": "string"
             },
             "text": {
+              "description": "Its markdown in the patched document.",
               "type": "string"
             }
           },
@@ -515,8 +554,10 @@
     },
     "CodeReference": {
       "additionalProperties": false,
+      "description": "A place in an implementation's code, at the commit given alongside.",
       "properties": {
         "line": {
+          "description": "1-based.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -528,6 +569,7 @@
           "type": "string"
         },
         "path": {
+          "description": "Relative to the implementation's repository.",
           "type": "string"
         }
       },
@@ -560,6 +602,7 @@
           "type": "array"
         },
         "patch_hash": {
+          "description": "Hash of `conversion.patch`.",
           "type": "string"
         },
         "provenance": {
@@ -575,9 +618,11 @@
     },
     "Correlation": {
       "additionalProperties": false,
+      "description": "LLM output: whether a ticket matters, and where.",
       "properties": {
         "link": {
           "default": [],
+          "description": "Where to show it.",
           "items": {
             "$ref": "#/$defs/TicketLink"
           },
@@ -587,9 +632,11 @@
           "$ref": "#/$defs/Provenance"
         },
         "relevant": {
+          "description": "Worth showing at all; irrelevant tickets have no links.",
           "type": "boolean"
         },
         "summary": {
+          "description": "One or two sentences (markdown).",
           "type": "string"
         }
       },
@@ -623,9 +670,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Where in the MSC or spec it applies, if it could be placed."
         },
         "area": {
+          "description": "A spec area's `id`.",
           "type": [
             "string",
             "null"
@@ -633,12 +682,14 @@
         },
         "code": {
           "default": [],
+          "description": "Where it is in the implementation's code (at `found_in`).",
           "items": {
             "$ref": "#/$defs/CodeReference"
           },
           "type": "array"
         },
         "description": {
+          "description": "How the implementation differs (markdown).",
           "type": "string"
         },
         "fixed_in": {
@@ -653,12 +704,15 @@
           "description": "Divergences are never deleted; they are marked fixed instead."
         },
         "found_in": {
-          "$ref": "#/$defs/ImplementationVersion"
+          "$ref": "#/$defs/ImplementationVersion",
+          "description": "When it was first found."
         },
         "id": {
+          "description": "Stable slug, unique per implementation: `msc4186-missing-timeout`.",
           "type": "string"
         },
         "implementation": {
+          "description": "The implementation's ID, as in `sources.toml`.",
           "type": "string"
         },
         "msc": {
@@ -677,6 +731,7 @@
           "$ref": "#/$defs/Severity"
         },
         "title": {
+          "description": "Plain text.",
           "type": "string"
         }
       },
@@ -695,12 +750,15 @@
       "additionalProperties": false,
       "properties": {
         "method": {
+          "description": "Upper case: `POST`.",
           "type": "string"
         },
         "stable_path": {
+          "description": "The full path the MSC proposes: `/_matrix/client/v5/sync`.",
           "type": "string"
         },
         "unstable_path": {
+          "description": "The full path implementations use meanwhile:\n`/_matrix/client/unstable/org.matrix.msc4186/sync`.",
           "type": "string"
         }
       },
@@ -715,15 +773,18 @@
       "additionalProperties": false,
       "properties": {
         "added_in": {
+          "description": "The spec version that added it: `1.1`.",
           "type": [
             "string",
             "null"
           ]
         },
         "api": {
+          "description": "The API directory in matrix-spec: `client-server`, `server-server`,\n`application-service`, ...",
           "type": "string"
         },
         "changed_in": {
+          "description": "The spec versions that changed it.",
           "items": {
             "type": "string"
           },
@@ -736,24 +797,31 @@
           "type": "boolean"
         },
         "file": {
+          "description": "The OpenAPI file, relative to the matrix-spec checkout.",
           "type": "string"
         },
         "method": {
+          "description": "Upper case: `GET`.",
           "type": "string"
         },
         "operation_id": {
+          "description": "Unique within `api`. Resolved operations are at\n`spec/operations/{api}/{operation_id}.json`.",
           "type": "string"
         },
         "path": {
+          "description": "The full path template: `/_matrix/client/v3/rooms/{roomId}/join`.",
           "type": "string"
         },
         "route": {
+          "description": "The canonical site route: `/api/client/v3/rooms/_roomId_/join`,\nwith `unversioned` standing in for a missing version. Endpoints that\ndiffer only by method share a route.",
           "type": "string"
         },
         "section": {
+          "description": "The path component after `/_matrix/`: `client`, `federation`,\n`media`, `key`, ...; `well-known` for `/.well-known/` paths.",
           "type": "string"
         },
         "short_name": {
+          "description": "The last non-variable path component: `join`.",
           "type": [
             "string",
             "null"
@@ -766,6 +834,7 @@
           ]
         },
         "version": {
+          "description": "`v3`, `unstable`, ...; absent if the path has none.",
           "type": [
             "string",
             "null"
@@ -802,15 +871,19 @@
       "additionalProperties": false,
       "properties": {
         "event_type": {
+          "description": "`m.room.message`.",
           "type": "string"
         },
         "file": {
+          "description": "The schema file, relative to the matrix-spec checkout.",
           "type": "string"
         },
         "name": {
+          "description": "The schema's name: `m.room.member`, `m.room.message$m.text`. Its\nresolved schema is at `spec/events/{name}.json`.",
           "type": "string"
         },
         "variant": {
+          "description": "The `msgtype` (or similar) after the `$`: `m.text`.",
           "type": [
             "string",
             "null"
@@ -879,9 +952,11 @@
       "additionalProperties": false,
       "properties": {
         "detail": {
+          "description": "For people.",
           "type": "string"
         },
         "kind": {
+          "description": "`not-converted`, `orphaned-anchors`, ...",
           "type": "string"
         },
         "subject": {
@@ -912,11 +987,13 @@
     },
     "ImplementationVersion": {
       "additionalProperties": false,
+      "description": "A point in an implementation's history.",
       "properties": {
         "commit": {
           "type": "string"
         },
         "version": {
+          "description": "The latest release at or before `commit`.",
           "type": [
             "string",
             "null"
@@ -933,18 +1010,21 @@
       "description": "What a ticket mentions, found deterministically. Only tickets that\nmention something go to the ticket correlation profile.",
       "properties": {
         "endpoints": {
+          "description": "`api/operationId`.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "events": {
+          "description": "Event types.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "mscs": {
+          "description": "MSC numbers.",
           "items": {
             "format": "uint32",
             "minimum": 0,
@@ -959,18 +1039,22 @@
       "additionalProperties": false,
       "properties": {
         "author": {
+          "description": "The pull request author's forge username.",
           "type": "string"
         },
         "created_at": {
+          "description": "RFC 3339 timestamp.",
           "type": "string"
         },
         "exclusion_reason": {
+          "description": "Why it isn't included, for people.",
           "type": [
             "string",
             "null"
           ]
         },
         "head_commit": {
+          "description": "The pull request's head commit, which `text.md` is from.",
           "type": [
             "string",
             "null"
@@ -981,6 +1065,7 @@
           "type": "boolean"
         },
         "labels": {
+          "description": "Labels, such as `proposal`, `final-comment-period` or `merged`.",
           "items": {
             "type": "string"
           },
@@ -1008,18 +1093,22 @@
           "$ref": "#/$defs/PullState"
         },
         "text_hash": {
+          "description": "Hash of `text.md`.",
           "type": [
             "string",
             "null"
           ]
         },
         "title": {
+          "description": "The pull request's title: `MSC4186: Simplified Sliding Sync`.",
           "type": "string"
         },
         "updated_at": {
+          "description": "RFC 3339 timestamp.",
           "type": "string"
         },
         "url": {
+          "description": "The pull request's web page.",
           "type": "string"
         }
       },
@@ -1041,6 +1130,7 @@
       "additionalProperties": false,
       "properties": {
         "base_commit": {
+          "description": "The matrix-spec commit the changes are against.",
           "type": "string"
         },
         "change": {
@@ -1056,6 +1146,7 @@
           "type": "integer"
         },
         "patch_hash": {
+          "description": "Hash of the `conversion.patch` the changes come from.",
           "type": "string"
         }
       },
@@ -1071,6 +1162,7 @@
       "description": "What a derived file was made from. A file is stale when the hashes of its\ncurrent inputs differ from these.",
       "properties": {
         "generated_at": {
+          "description": "RFC 3339 timestamp.",
           "type": "string"
         },
         "inputs": {
@@ -1081,12 +1173,14 @@
           "type": "object"
         },
         "model": {
+          "description": "The LLM's model ID, for LLM output.",
           "type": [
             "string",
             "null"
           ]
         },
         "profile": {
+          "description": "The LLM profile (or deterministic step) that made it.",
           "type": "string"
         }
       },
@@ -1098,6 +1192,7 @@
       "type": "object"
     },
     "PullState": {
+      "description": "The state of a pull request or issue (`merged` only for pull requests).",
       "enum": [
         "open",
         "closed",
@@ -1127,6 +1222,7 @@
     },
     "SchemaAnchor": {
       "additionalProperties": false,
+      "description": "A place in an endpoint's or event's schema.",
       "properties": {
         "api": {
           "description": "For endpoints: the API (`client-server`, `server-server`, ...) and\noperation ID. For events: the event schema name (`m.room.member`,\n`m.room.message$m.text`).",
@@ -1136,12 +1232,14 @@
           ]
         },
         "event": {
+          "description": "See `api`.",
           "type": [
             "string",
             "null"
           ]
         },
         "operation_id": {
+          "description": "See `api`.",
           "type": [
             "string",
             "null"
@@ -1158,6 +1256,7 @@
       "type": "object"
     },
     "Severity": {
+      "description": "How much something matters to interoperability.",
       "enum": [
         "low",
         "medium",
@@ -1167,14 +1266,17 @@
     },
     "SourceEntry": {
       "additionalProperties": false,
+      "description": "A source repository, pinned to a commit.",
       "properties": {
         "branch": {
           "type": "string"
         },
         "commit": {
+          "description": "The commit the data was derived from.",
           "type": "string"
         },
         "id": {
+          "description": "`matrix-spec`, `matrix-spec-proposals`, or an implementation's ID\n(as used in `msc/{number}/support/` and `divergence/`).",
           "type": "string"
         },
         "kind": {
@@ -1182,12 +1284,15 @@
           "type": "string"
         },
         "name": {
+          "description": "Human-readable: `Synapse`.",
           "type": "string"
         },
         "repository": {
+          "description": "Clone URL.",
           "type": "string"
         },
         "version": {
+          "description": "The latest release tag at or before `commit`, if any.",
           "type": [
             "string",
             "null"
@@ -1224,6 +1329,7 @@
       "additionalProperties": false,
       "properties": {
         "commit": {
+          "description": "The matrix-spec commit.",
           "type": "string"
         }
       },
@@ -1237,6 +1343,7 @@
       "description": "Only written for implementations whose code mentions the MSC; no file\nmeans no mention.",
       "properties": {
         "commit": {
+          "description": "The implementation's commit this describes.",
           "type": "string"
         },
         "divergences": {
@@ -1249,12 +1356,14 @@
         },
         "evidence": {
           "default": [],
+          "description": "Where in the implementation's code the support is.",
           "items": {
             "$ref": "#/$defs/CodeReference"
           },
           "type": "array"
         },
         "implementation": {
+          "description": "The implementation's ID, as in `sources.toml`.",
           "type": "string"
         },
         "provenance": {
@@ -1265,12 +1374,14 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Absent until audited."
         },
         "status": {
           "$ref": "#/$defs/SupportStatus"
         },
         "summary": {
+          "description": "LLM output (markdown).",
           "type": [
             "string",
             "null"
@@ -1281,6 +1392,7 @@
           "type": "boolean"
         },
         "version": {
+          "description": "The latest release at or before `commit`.",
           "type": [
             "string",
             "null"
@@ -1295,6 +1407,7 @@
       "type": "object"
     },
     "SupportStatus": {
+      "description": "How much of an MSC (or spec area) an implementation supports.",
       "enum": [
         "unknown",
         "none",
@@ -1305,12 +1418,14 @@
     },
     "TextAnchor": {
       "additionalProperties": false,
+      "description": "A quote from a document (a W3C Web Annotation quote selector plus a\nposition hint).",
       "properties": {
         "document": {
           "description": "The document quoted: a data repo path such as `msc/4186/text.md`, or\n`spec:<path>` for a file in the matrix-spec checkout.",
           "type": "string"
         },
         "exact": {
+          "description": "The quoted text, verbatim from the document's source (markdown).",
           "type": "string"
         },
         "heading": {
@@ -1325,6 +1440,7 @@
           "type": "boolean"
         },
         "prefix": {
+          "description": "Up to 32 characters before the quote.",
           "type": "string"
         },
         "start": {
@@ -1334,6 +1450,7 @@
           "type": "integer"
         },
         "suffix": {
+          "description": "Up to 32 characters after the quote.",
           "type": "string"
         }
       },
@@ -1358,9 +1475,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Where it is in `text.md`, if it could be placed."
         },
         "author": {
+          "description": "The first comment's author.",
           "type": "string"
         },
         "comment_count": {
@@ -1369,18 +1488,23 @@
           "type": "integer"
         },
         "created_at": {
+          "description": "RFC 3339 timestamp.",
           "type": "string"
         },
         "excerpt": {
+          "description": "The start of the first comment (markdown), possibly truncated.",
           "type": "string"
         },
         "id": {
+          "description": "The forge's ID for the thread.",
           "type": "string"
         },
         "outdated": {
+          "description": "The line it was on has since changed.",
           "type": "boolean"
         },
         "url": {
+          "description": "Link to the thread's first comment.",
           "type": "string"
         }
       },
@@ -1409,8 +1533,10 @@
     },
     "Ticket": {
       "additionalProperties": false,
+      "description": "An issue on a spec or implementation repository.",
       "properties": {
         "author": {
+          "description": "The author's forge username.",
           "type": "string"
         },
         "body": {
@@ -1425,9 +1551,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Absent until the ticket has been correlated."
         },
         "created_at": {
+          "description": "RFC 3339 timestamp.",
           "type": "string"
         },
         "labels": {
@@ -1445,6 +1573,7 @@
           "type": "integer"
         },
         "repository": {
+          "description": "`owner/name` on its forge.",
           "type": "string"
         },
         "state": {
@@ -1454,9 +1583,11 @@
           "type": "string"
         },
         "updated_at": {
+          "description": "RFC 3339 timestamp.",
           "type": "string"
         },
         "url": {
+          "description": "The issue's web page.",
           "type": "string"
         }
       },
@@ -1477,6 +1608,7 @@
     },
     "TicketLink": {
       "additionalProperties": false,
+      "description": "A place a ticket is relevant to: an MSC, an endpoint (`api` and\n`operation_id`) or an event type, optionally narrowed by an anchor.",
       "properties": {
         "anchor": {
           "anyOf": [
@@ -1495,6 +1627,7 @@
           ]
         },
         "event": {
+          "description": "An event type.",
           "type": [
             "string",
             "null"
@@ -1515,6 +1648,7 @@
           ]
         },
         "reason": {
+          "description": "Why it is relevant there (plain text).",
           "type": "string"
         }
       },

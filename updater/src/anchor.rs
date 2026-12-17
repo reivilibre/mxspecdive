@@ -18,6 +18,8 @@ const FUZZY_THRESHOLD: f64 = 0.75;
 /// Quotes shorter than this are only ever matched exactly.
 const MIN_FUZZY_CHARS: usize = 12;
 
+/// A quote from a document (a W3C Web Annotation quote selector plus a
+/// position hint).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextAnchor {
@@ -27,8 +29,11 @@ pub struct TextAnchor {
     /// ID of the heading the quote sits under, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
+    /// Up to 32 characters before the quote.
     pub prefix: String,
+    /// The quoted text, verbatim from the document's source (markdown).
     pub exact: String,
+    /// Up to 32 characters after the quote.
     pub suffix: String,
     /// Byte offset of `exact` when the anchor was last attached.
     pub start: usize,
@@ -37,6 +42,7 @@ pub struct TextAnchor {
     pub orphaned: bool,
 }
 
+/// A place in an endpoint's or event's schema.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaAnchor {
@@ -45,14 +51,17 @@ pub struct SchemaAnchor {
     /// `m.room.message$m.text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<String>,
+    /// See `api`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation_id: Option<String>,
+    /// See `api`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<String>,
     /// JSON Pointer into the resolved operation or event schema.
     pub pointer: String,
 }
 
+/// Where an annotation applies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Anchor {

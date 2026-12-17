@@ -18,15 +18,20 @@ pub const SPEC_DOCUMENT_PREFIX: &str = "spec:";
 /// removed and replaced.
 const PAIRING_THRESHOLD: f64 = 0.5;
 
+/// One semantic change an MSC makes to the base spec. Schemas and
+/// operations are JSON strings, since TOML has no null.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "change", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Change {
+    /// A new endpoint, at its proposed stable path.
     EndpointAdded {
         api: String,
         operation_id: String,
         method: String,
         path: String,
+        /// Its canonical site route, as for base spec endpoints.
         route: String,
+        /// The OpenAPI file it is in, relative to the matrix-spec checkout.
         file: String,
         /// The resolved operation, as JSON (TOML has no null).
         operation_json: String,
@@ -38,40 +43,55 @@ pub enum Change {
         path: String,
     },
     EventAdded {
+        /// The event schema name, as in `spec/events.toml`.
         event: String,
+        /// The schema file, relative to the matrix-spec checkout.
         file: String,
+        /// The resolved event schema, as JSON.
         schema_json: String,
     },
     EventRemoved {
         event: String,
     },
+    /// A value (usually a property's schema) added at `anchor`.
     SchemaAdded {
         anchor: SchemaAnchor,
+        /// The added value, as JSON.
         new_json: String,
     },
     SchemaRemoved {
         anchor: SchemaAnchor,
+        /// The removed value, as JSON.
         old_json: String,
     },
+    /// A scalar (or array) value replaced, such as a `maxLength`.
     SchemaChanged {
         anchor: SchemaAnchor,
         old_json: String,
         new_json: String,
     },
+    /// New prose: a block (paragraph, heading or code) or a run of them.
     TextInserted {
+        /// `spec:<path>` of the matrix-spec document.
         document: String,
+        /// ID of the heading the new text sits under in the patched document.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         heading: Option<String>,
         /// The block the new text follows in the base document, if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<TextAnchor>,
+        /// The inserted markdown.
         text: String,
     },
+    /// A block of the base document removed.
     TextRemoved {
         anchor: TextAnchor,
     },
+    /// A block of the base document reworded.
     TextChanged {
+        /// The block as it is in the base document.
         anchor: TextAnchor,
+        /// Its markdown in the patched document.
         text: String,
     },
 }
