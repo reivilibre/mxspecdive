@@ -9,8 +9,8 @@
 
 use std::io::Read;
 use std::net::SocketAddr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -45,12 +45,78 @@ pub struct Usage {
     pub requests: AtomicU64,
     max_tokens: u64,
     max_requests: u64,
+    tally: Mutex<Tally>,
 }
 
 impl Usage {
     pub fn exhausted(&self) -> bool {
         self.tokens.load(Ordering::Relaxed) >= self.max_tokens
             || self.requests.load(Ordering::Relaxed) >= self.max_requests
+    }
+
+    /// Everything used so far this run.
+    pub fn tally(&self) -> Tally {
+        *self.tally.lock().expect("tally lock")
+    }
+
+    /// Adds one response's usage, returning the run's token total.
+    fn record(&self, response: &Tally) -> u64 {
+        let mut tally = self.tally.lock().expect("tally lock");
+        tally.calls += response.calls;
+        tally.input += response.input;
+        tally.cached += response.cached;
+        tally.output += response.output;
+        tally.cost += response.cost;
+        let tokens = response.tokens();
+        self.tokens.fetch_add(tokens, Ordering::Relaxed) + tokens
+    }
+}
+
+/// LLM usage added up over some calls.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Tally {
+    pub calls: u64,
+    /// Input tokens not read from the provider's cache.
+    pub input: u64,
+    /// Input tokens read from the provider's cache.
+    pub cached: u64,
+    pub output: u64,
+    /// List price in USD, as OpenCode reports it (`list_cost`). Other
+    /// providers don't, leaving it at 0.
+    pub cost: f64,
+}
+
+impl Tally {
+    /// What was used after `earlier`, a tally of the same run.
+    pub fn since(&self, earlier: &Tally) -> Tally {
+        Tally {
+            calls: self.calls - earlier.calls,
+            input: self.input - earlier.input,
+            cached: self.cached - earlier.cached,
+            output: self.output - earlier.output,
+            cost: self.cost - earlier.cost,
+        }
+    }
+
+    /// What counts against the token budget: all of it.
+    fn tokens(&self) -> u64 {
+        self.input + self.cached + self.output
+    }
+}
+
+impl std::fmt::Display for Tally {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let all_input = self.input + self.cached;
+        let hits = if all_input == 0 {
+            0.0
+        } else {
+            self.cached as f64 * 100.0 / all_input as f64
+        };
+        write!(
+            f,
+            "{} call(s), {} input, {} output, {hits:.0}% cache hits, ${:.4}",
+            self.calls, self.input, self.output, self.cost
+        )
     }
 }
 
@@ -97,6 +163,7 @@ impl Proxy {
             requests: AtomicU64::new(0),
             max_tokens: budget.max_tokens,
             max_requests: budget.max_requests,
+            tally: Mutex::default(),
         });
         let upstream = Arc::new(Upstream {
             base_url: secrets.base_url.trim_end_matches('/').to_owned(),
@@ -224,6 +291,7 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
     let reader = UsageTap::new(
         response.into_body().into_reader(),
         Arc::clone(usage),
+        upstream.protocol,
         !content_type.contains("event-stream"),
     );
     let headers = vec![
@@ -244,6 +312,7 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
 struct UsageTap<R> {
     inner: R,
     usage: Arc<Usage>,
+    protocol: LlmProtocol,
     /// A plain JSON body is parsed whole; an event stream line by line.
     whole: bool,
     buffer: Vec<u8>,
@@ -254,7 +323,9 @@ struct UsageTap<R> {
 struct TokenCounts {
     input: u64,
     output: u64,
-    cache: u64,
+    cache_read: u64,
+    cache_write: u64,
+    cost: f64,
 }
 
 impl TokenCounts {
@@ -264,19 +335,22 @@ impl TokenCounts {
         match value {
             Value::Object(object) => {
                 for (key, v) in object {
-                    if let Some(n) = v.as_u64() {
-                        match key.as_str() {
-                            "prompt_tokens" | "input_tokens" => self.input = self.input.max(n),
-                            "completion_tokens" | "output_tokens" => {
-                                self.output = self.output.max(n)
-                            }
-                            "cache_read_input_tokens" | "cache_creation_input_tokens" => {
-                                self.cache = self.cache.max(n)
-                            }
-                            _ => {}
+                    let n = v.as_u64();
+                    match (key.as_str(), n) {
+                        ("prompt_tokens" | "input_tokens", Some(n)) => {
+                            self.input = self.input.max(n)
                         }
-                    } else {
-                        self.observe(v);
+                        ("completion_tokens" | "output_tokens", Some(n)) => {
+                            self.output = self.output.max(n)
+                        }
+                        ("cached_tokens" | "cache_read_input_tokens", Some(n)) => {
+                            self.cache_read = self.cache_read.max(n)
+                        }
+                        ("cache_creation_input_tokens", Some(n)) => {
+                            self.cache_write = self.cache_write.max(n)
+                        }
+                        ("list_cost", _) => self.cost = self.cost.max(v.as_f64().unwrap_or(0.0)),
+                        _ => self.observe(v),
                     }
                 }
             }
@@ -285,16 +359,29 @@ impl TokenCounts {
         }
     }
 
-    fn total(&self) -> u64 {
-        self.input + self.output + self.cache
+    fn tally(&self, protocol: LlmProtocol) -> Tally {
+        let input = match protocol {
+            // OpenAI counts cache reads as part of the prompt, Anthropic
+            // apart from it, cache writes included.
+            LlmProtocol::Openai => self.input.saturating_sub(self.cache_read),
+            LlmProtocol::Anthropic => self.input + self.cache_write,
+        };
+        Tally {
+            calls: 1,
+            input,
+            cached: self.cache_read,
+            output: self.output,
+            cost: self.cost,
+        }
     }
 }
 
 impl<R> UsageTap<R> {
-    fn new(inner: R, usage: Arc<Usage>, whole: bool) -> Self {
+    fn new(inner: R, usage: Arc<Usage>, protocol: LlmProtocol, whole: bool) -> Self {
         UsageTap {
             inner,
             usage,
+            protocol,
             whole,
             buffer: Vec::new(),
             counts: TokenCounts::default(),
@@ -338,9 +425,9 @@ impl<R> Drop for UsageTap<R> {
             self.buffer.push(b'\n');
             self.scan_lines();
         }
-        let total = self.counts.total();
-        let run_total = self.usage.tokens.fetch_add(total, Ordering::Relaxed) + total;
-        log::info!("proxy: {total} tokens ({run_total} this run)");
+        let tally = self.counts.tally(self.protocol);
+        let run_tokens = self.usage.record(&tally);
+        log::info!("proxy: {} tokens ({run_tokens} this run)", tally.tokens());
     }
 }
 
@@ -354,6 +441,7 @@ mod tests {
             requests: AtomicU64::new(0),
             max_tokens: 100,
             max_requests: 10,
+            tally: Mutex::default(),
         })
     }
 
