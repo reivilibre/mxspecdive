@@ -4,6 +4,7 @@
 
 mod anchor;
 mod config;
+mod export;
 mod git;
 mod hashing;
 mod model;
@@ -24,6 +25,9 @@ struct Cli {
     /// Checkout of the data repo.
     #[arg(long, default_value = "data", global = true)]
     data: PathBuf,
+    /// Don't push the data repo (for local runs).
+    #[arg(long, global = true)]
+    no_push: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -32,6 +36,8 @@ struct Cli {
 enum Command {
     /// Check that the configuration parses.
     CheckConfig,
+    /// Export the base spec as structured data.
+    ExportSpec,
 }
 
 fn main() -> Result<()> {
@@ -46,6 +52,17 @@ fn main() -> Result<()> {
                 cli.data.display()
             );
         }
+        Command::ExportSpec => {
+            let mut store = open_store(&cli, &config)?;
+            let root = store.path(&config.spec.path);
+            let spec = spec::Spec::load(&root)?;
+            export::export_spec(&mut store, &spec, &git::head_commit(&root)?)?;
+            store.push()?;
+        }
     }
     Ok(())
+}
+
+fn open_store(cli: &Cli, config: &config::Config) -> Result<store::Store> {
+    store::Store::open(&cli.data, !cli.no_push, config.data.push_every_commits)
 }
