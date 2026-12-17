@@ -68,3 +68,20 @@ must be re-listed by the agent (or marked fixed); none are ever deleted.
 (`spec/operations/…/*.json`, `spec/events/*.json`), which are JSON because
 TOML has no null. Schema values inside `overlay.toml` are JSON strings, for
 the same reason.
+
+## Agent memory scopes
+
+**Chosen:** Maki's built-in memory, persisted per kind of task under
+`agent-memory/<scope>/`: `spec-conversion`, `ambiguity-review` (MSCs and spec
+areas together), `ticket-correlation`, and `divergence-audit/<implementation>`
+(MSC and spec audits together). Only kept after a successful job, capped at
+100 notes / 512 KiB per scope, committed separately, and not a job input.
+It relies on Maki's memory path (`projects/<name>-<fnv1a64(root)>`), checked
+against Maki's own test vectors; if Maki changes it, msd logs a warning and
+memory stops persisting rather than anything breaking.
+
+## Spec area budgets
+
+**Chosen:** 8 area ambiguity reviews and 2 area divergence audits per run;
+area audits refresh every 180 days. With six implementations that's roughly
+450 audits, so about seven or eight months for the first pass.
