@@ -27,8 +27,8 @@ pub fn meta_path(number: u32) -> String {
     format!("msc/{number}/meta.toml")
 }
 
-/// Fetches MSCs updated since the last run and refreshes their files, one
-/// commit per MSC.
+/// Fetches MSCs updated since the last run and refreshes their files, in one
+/// commit with the advanced cursor.
 pub fn ingest(store: &mut Store, config: &Config, forges: &mut Forges) -> Result<()> {
     ingest_updates(store, config, forges)?;
     reclassify(store, config)
@@ -59,15 +59,27 @@ fn ingest_updates(store: &mut Store, config: &Config, forges: &mut Forges) -> Re
     };
     log::info!("{} MSC pull request(s) updated", listing.issues.len());
 
+    // One commit for the batch: this is a plain copy, not a derived job.
+    let mut changed = Vec::new();
+    let mut rate_limited = false;
     for issue in listing.issues.iter().filter(|i| i.is_pull_request) {
         match ingest_one(store, config, forges, issue) {
-            Ok(()) => {}
+            Ok(Some(number)) => changed.push(dir(number)),
+            Ok(None) => {}
             Err(e) if is_rate_limited(&e) => {
                 log::warn!("{e}");
-                return Ok(());
+                rate_limited = true;
+                break;
             }
             Err(e) => log::error!("MSC pull request #{}: {e:#}", issue.number),
         }
+    }
+    let mut paths: Vec<&str> = changed.iter().map(String::as_str).collect();
+    let message = format!("msc: refresh {} MSC(s)", changed.len());
+    if rate_limited {
+        // Keep what was fetched, but list from the same cursor next time.
+        store.commit(&paths, &message)?;
+        return Ok(());
     }
 
     let entry = cursors.repository.entry(key).or_default();
@@ -79,16 +91,19 @@ fn ingest_updates(store: &mut Store, config: &Config, forges: &mut Forges) -> Re
         listing.etag
     };
     store.write_toml(CURSORS, &cursors)?;
-    store.commit(&[CURSORS], "state: advance MSC cursor")?;
+    paths.push(CURSORS);
+    store.commit(&paths, &message)?;
     Ok(())
 }
 
+/// Refreshes the MSC a pull request introduces, if any, and returns its number
+/// if any of its files changed.
 fn ingest_one(
     store: &mut Store,
     config: &Config,
     forges: &mut Forges,
     issue: &Issue,
-) -> Result<()> {
+) -> Result<Option<u32>> {
     let checkout = store.path(&config.mscs.source.path);
     let pull_ref = format!("refs/remotes/pr/{}", issue.number);
     let head_commit =
@@ -100,7 +115,7 @@ fn ingest_one(
     });
     if !introduces_msc(pull_request, &issue.title, proposal_path.as_deref()) {
         log::debug!("#{} is not an MSC: {}", issue.number, issue.title);
-        return Ok(());
+        return Ok(None);
     }
     let number = pull_request;
 
@@ -137,22 +152,17 @@ fn ingest_one(
         Vec::new()
     };
 
-    store.write_toml(&meta_path(number), &meta)?;
+    let mut changed = store.write_toml(&meta_path(number), &meta)?;
     if let Some(text) = &text {
-        store.write_text(&text_path(number), text)?;
+        changed |= store.write_text(&text_path(number), text)?;
     }
     let threads_path = format!("{}/threads.toml", dir(number));
-    if threads.is_empty() {
-        store.remove(&threads_path)?;
+    changed |= if threads.is_empty() {
+        store.remove(&threads_path)?
     } else {
-        store.write_toml(&threads_path, &Threads { thread: threads })?;
-    }
-
-    store.commit(
-        &[&dir(number)],
-        &format!("msc/{number}: refresh metadata and text"),
-    )?;
-    Ok(())
+        store.write_toml(&threads_path, &Threads { thread: threads })?
+    };
+    Ok(changed.then_some(number))
 }
 
 /// Whether a pull request introduces an MSC. An MSC's number is by definition
