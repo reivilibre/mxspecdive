@@ -22,3 +22,10 @@ proposal file's name. Pull requests with neither are not MSCs and are skipped.
 ## Which review threads to keep
 
 **Chosen:** only unresolved threads, and only for included, open MSCs.
+
+## Verifying the Maki download
+
+**Chosen:** the playpen image pins Maki's version (bumped by Renovate) and
+checks the download against the release's own `sha256sums.txt`. Pinning our
+own hash would be stronger, but Renovate can't update it, so every bump would
+need a manual edit.
