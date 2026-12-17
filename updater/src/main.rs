@@ -5,6 +5,7 @@
 mod anchor;
 mod config;
 mod export;
+mod forge;
 mod git;
 mod hashing;
 mod http;
