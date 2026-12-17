@@ -1,11 +1,13 @@
 # Workflows
 
-- `ci.yml`: formatting, lints and tests for the updater.
+- `ci.yml`: formatting, lints and tests for the updater; types and tests for
+  the site.
 - `image-updater.yml`, `image-playpen.yml`, `image-web-builder.yml`: build
   the container images onto GHCR (via `build-image.yml`) when they change on
   `main`.
 - `update.yml`: the daily data job, which then calls `deploy.yml`.
-- `deploy.yml`: builds and uploads the site.
+- `deploy.yml`: builds the site from the data repo and uploads it; runs when
+  the site changes on `main`, and when called by `update.yml`.
 - `renovate.yml`: the monthly dependency bump pull request.
 
 ## Secrets
