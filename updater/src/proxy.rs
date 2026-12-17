@@ -364,7 +364,12 @@ mod tests {
             event: message_delta\n\
             data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":12}}\n\n";
         let usage = usage();
-        let mut tap = UsageTap::new(stream.as_bytes(), Arc::clone(&usage), false);
+        let mut tap = UsageTap::new(
+            stream.as_bytes(),
+            Arc::clone(&usage),
+            LlmProtocol::Anthropic,
+            false,
+        );
         let mut out = String::new();
         tap.read_to_string(&mut out).unwrap();
         drop(tap);
@@ -377,11 +382,89 @@ mod tests {
         let body =
             "{\n  \"usage\": {\n    \"prompt_tokens\": 90,\n    \"completion_tokens\": 20\n  }\n}";
         let usage = usage();
-        let mut tap = UsageTap::new(body.as_bytes(), Arc::clone(&usage), true);
+        let mut tap = UsageTap::new(
+            body.as_bytes(),
+            Arc::clone(&usage),
+            LlmProtocol::Openai,
+            true,
+        );
         std::io::copy(&mut tap, &mut std::io::sink()).unwrap();
         drop(tap);
         assert_eq!(usage.tokens.load(Ordering::Relaxed), 110);
         assert!(usage.exhausted());
+    }
+
+    #[test]
+    fn tallies_opencode_go_cache_hits_and_cost() {
+        let stream = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi!\"}}]}\n\n\
+            data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":50,\
+            \"total_tokens\":1050,\"prompt_tokens_details\":{\"cached_tokens\":800},\
+            \"completion_tokens_details\":{\"reasoning_tokens\":20},\"cost\":0,\
+            \"opencode\":{\"billing_source\":\"go\",\"list_cost\":0.0025,\"allowance\":0.0015,\
+            \"tokens\":{\"input\":200,\"output\":50,\"reasoning\":20,\"cache_read\":800}}}}\n\n\
+            data: [DONE]\n\n";
+        let usage = usage();
+        let tap = UsageTap::new(
+            stream.as_bytes(),
+            Arc::clone(&usage),
+            LlmProtocol::Openai,
+            false,
+        );
+        std::io::copy(&mut { tap }, &mut std::io::sink()).unwrap();
+        assert_eq!(
+            usage.tally(),
+            Tally {
+                calls: 1,
+                input: 200,
+                cached: 800,
+                output: 50,
+                cost: 0.0025,
+            }
+        );
+        assert_eq!(usage.tokens.load(Ordering::Relaxed), 1050);
+    }
+
+    #[test]
+    fn tallies_anthropic_cache_reads_and_writes() {
+        let body = "{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":100,\
+            \"cache_creation_input_tokens\":50,\"output_tokens\":5}}";
+        let usage = usage();
+        let tap = UsageTap::new(
+            body.as_bytes(),
+            Arc::clone(&usage),
+            LlmProtocol::Anthropic,
+            true,
+        );
+        std::io::copy(&mut { tap }, &mut std::io::sink()).unwrap();
+        let tally = usage.tally();
+        assert_eq!((tally.input, tally.cached, tally.output), (60, 100, 5));
+        assert_eq!(usage.tokens.load(Ordering::Relaxed), 165);
+    }
+
+    #[test]
+    fn rounds_up_a_tally() {
+        let before = Tally {
+            calls: 2,
+            input: 100,
+            cached: 0,
+            output: 10,
+            cost: 0.001,
+        };
+        let after = Tally {
+            calls: 5,
+            input: 300,
+            cached: 800,
+            output: 60,
+            cost: 0.0133,
+        };
+        assert_eq!(
+            after.since(&before).to_string(),
+            "3 call(s), 200 input, 50 output, 80% cache hits, $0.0123"
+        );
+        assert_eq!(
+            Tally::default().to_string(),
+            "0 call(s), 0 input, 0 output, 0% cache hits, $0.0000"
+        );
     }
 
     #[test]
