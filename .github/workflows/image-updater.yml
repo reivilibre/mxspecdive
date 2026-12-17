@@ -1,0 +1,25 @@
+name: Updater image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - msd.toml
+      - updater/**
+      - containers/updater/**
+      - .github/workflows/image-updater.yml
+      - .github/workflows/build-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-image.yml
+    with:
+      image: mxspecdive-updater
+      containerfile: containers/updater/Containerfile

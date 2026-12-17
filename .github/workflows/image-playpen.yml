@@ -1,0 +1,21 @@
+name: Playpen image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/playpen/**
+      - .github/workflows/image-playpen.yml
+      - .github/workflows/build-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-image.yml
+    with:
+      image: mxspecdive-playpen
+      containerfile: containers/playpen/Containerfile

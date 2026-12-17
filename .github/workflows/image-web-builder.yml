@@ -1,0 +1,21 @@
+name: Web builder image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/web-builder/**
+      - .github/workflows/image-web-builder.yml
+      - .github/workflows/build-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-image.yml
+    with:
+      image: mxspecdive-web-builder
+      containerfile: containers/web-builder/Containerfile
