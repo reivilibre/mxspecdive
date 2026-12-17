@@ -1,0 +1,76 @@
+# Builds the static site from this repo's web/ and the data repo, then
+# uploads it as a zstd-compressed tarball to the static hosting endpoint.
+name: Deploy site
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - web/**
+      - .github/workflows/deploy.yml
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/mxspecdive-web-builder:main
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the data repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.DATA_REPOSITORY || format('{0}/mxspecdive-data', github.repository_owner) }}
+          ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
+          path: data
+          fetch-depth: 1
+          persist-credentials: false
+
+      # The site renders spec prose from the pinned matrix-spec checkout.
+      - name: Check out the pinned spec
+        run: git -C data submodule update --init --depth 1 sources/matrix-spec
+
+      - name: Build
+        working-directory: web
+        # Not `github.workspace`: in a job container that is the host's path.
+        run: |
+          npm ci
+          MSD_DATA="$GITHUB_WORKSPACE/data" npm run build
+
+      - name: Pack
+        run: tar -C web/dist -cf - . | zstd -19 -T0 -o site.tar.zst
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site.tar.zst
+          retention-days: 14
+
+      - name: Upload
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${DEPLOY_TOKEN}" \
+            -H "Content-Type: application/tar" \
+            -H "X-Domain: ${DEPLOY_DOMAIN}" \
+            -H "Content-Encoding: zstd" \
+            --data-binary @- \
+            "${DEPLOY_ENDPOINT}" < site.tar.zst
+        env:
+          DEPLOY_ENDPOINT: ${{ secrets.DEPLOY_ENDPOINT }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          DEPLOY_DOMAIN: ${{ secrets.DEPLOY_DOMAIN }}
