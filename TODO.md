@@ -7,9 +7,6 @@
   10 GB cache limit; blobless submodules would fix that.
 - Use a GitHub App token instead of `GITHUB_TOKEN` for higher API rate
   limits (and GraphQL points).
-- Divergence audits are per MSC and implementation, and only where the
-  implementation's code mentions the MSC. Audits of the base spec (per
-  endpoint or event) would need their own, much bigger, budget.
 - The LLM proxy streams responses through tiny_http's chunked encoder, which
   buffers small writes; fine for correctness, but adds latency to streamed
   tokens.
