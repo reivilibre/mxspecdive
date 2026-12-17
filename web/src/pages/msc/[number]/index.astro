@@ -120,14 +120,13 @@ for (const area of s.data.areas) {
     )
   }
 
-  <section class="prose">
-    <h2>Proposal</h2>
+  <section class="prose" aria-label="Proposal text">
     {
       msc.text === undefined ? (
         <p class="lede">No proposal text was found for this MSC.</p>
       ) : (
         <Prose
-          markdown={msc.text}
+          markdown={msc.text.replace(/^\s*# [^\n]*\n/, "")}
           document={`msc/${n}/text.md`}
           notes={notes}
           rewriteHref={(href) => s.mscHref(href, msc)}

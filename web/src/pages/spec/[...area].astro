@@ -33,10 +33,11 @@ if (area.start === 0) {
   offset += Buffer.byteLength(text) - Buffer.byteLength(body);
   text = body;
 }
-if (area.heading !== undefined) {
-  // The page's title is the area's heading.
-  const match = /^\s*#{1,6} [^\n]*\n?/.exec(text);
-  if (match !== null) {
+{
+  // The page's title is the area's heading (or, for an introduction, its
+  // first heading).
+  const match = /^\s*#{1,6} +([^\n]*)\n?/.exec(text);
+  if (match !== null && (area.heading !== undefined || match[1]!.replace(/\s*\{#[^}]*\}\s*$/, "") === area.title)) {
     offset += Buffer.byteLength(match[0]);
     text = text.slice(match[0].length);
   }
