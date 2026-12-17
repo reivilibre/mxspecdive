@@ -1,12 +1,13 @@
-//! Implementation divergence audit: checks an implementation's code against
-//! an MSC, recording its support and any divergences. Divergence notes are
-//! never deleted; ones the code no longer has are marked fixed in the
-//! audited version.
+//! Implementation divergence audits: check an implementation's code against
+//! an MSC (here) or an area of the base spec (`spec_audit`), recording its
+//! support and any divergences. Divergence notes are never deleted; ones the
+//! code no longer has are marked fixed in the audited version.
 //!
-//! Only implementations whose code mentions the MSC (found with `git grep`)
-//! are audited, which keeps the LLM's work proportionate.
+//! MSCs are only audited for implementations whose code mentions them
+//! (found with `git grep`), which keeps the LLM's work proportionate.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use serde::Deserialize;
@@ -35,7 +36,7 @@ pub fn divergence_path(implementation: &str, id: &str) -> String {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AgentSupport {
+pub struct AgentSupport {
     status: SupportStatus,
     #[serde(default)]
     unstable_only: bool,
@@ -48,21 +49,36 @@ struct AgentSupport {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AgentDivergence {
-    id: String,
+pub struct AgentDivergence {
+    pub id: String,
     title: String,
     description: String,
     severity: Severity,
+    /// Text the code diverges from, or `""`.
     #[serde(default)]
-    quote: String,
+    pub quote: String,
+    /// Or a place in a schema (spec audits only).
+    pub api: Option<String>,
+    pub operation_id: Option<String>,
+    pub event: Option<String>,
+    pub pointer: Option<String>,
     #[serde(default)]
     fixed: bool,
     #[serde(default)]
     code: Vec<CodeReference>,
 }
 
+impl AgentDivergence {
+    pub fn has_schema_target(&self) -> bool {
+        self.api.is_some()
+            || self.operation_id.is_some()
+            || self.event.is_some()
+            || self.pointer.is_some()
+    }
+}
+
 /// MSC numbers mentioned anywhere in an implementation's code at `commit`.
-fn mentioned_mscs(checkout: &std::path::Path, commit: &str) -> BTreeSet<u32> {
+fn mentioned_mscs(checkout: &Path, commit: &str) -> BTreeSet<u32> {
     let Some(output) = git_ok(
         checkout,
         &[
@@ -128,6 +144,7 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
                     // Audits come after the MSC's own profiles in its tier.
                     tier: msc_tier(ctx.config, meta),
                     new,
+                    heat: 0,
                     updated_at: meta.updated_at.clone(),
                     subject: Subject::MscImplementation(meta.clone(), implementation.id.clone()),
                     inputs,
@@ -142,10 +159,6 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let Subject::MscImplementation(meta, implementation_id) = &job.subject else {
         unreachable!("divergence audits are about an MSC and an implementation")
     };
-    let implementation: &Implementation = ctx
-        .config
-        .implementation(implementation_id)
-        .expect("planned from the configuration");
     let number = meta.number;
     let workspace = ctx.workspace(job)?;
     let text = super::msc_text(ctx.store, meta)?;
@@ -153,11 +166,60 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     if let Some(overlay) = ctx.store.read_text(&overlay_path(number))? {
         std::fs::write(workspace.join("overlay.toml"), overlay)?;
     }
+    let document = msc::text_path(number);
+    let target = AuditTarget {
+        implementation_id,
+        support_path: support_path(number, implementation_id),
+        id_prefix: format!("msc{number}-"),
+        msc: Some(number),
+        area: None,
+        title: meta.title.clone(),
+        commit_subject: format!("msc/{number}"),
+        prompt_values: vec![("number".into(), number.to_string())],
+        extra_mounts: Vec::new(),
+    };
+    run_audit(ctx, job, &workspace, target, |item| {
+        if item.has_schema_target() {
+            return Err("MSC audits only quote text; remove the schema fields".to_owned());
+        }
+        Ok(super::ambiguity::find_quote(&document, &text, &item.quote)?.map(Anchor::Text))
+    })
+}
+
+/// What an audit is about, beyond the implementation.
+pub struct AuditTarget<'a> {
+    pub implementation_id: &'a str,
+    pub support_path: String,
+    /// Every divergence ID must start with this.
+    pub id_prefix: String,
+    pub msc: Option<u32>,
+    pub area: Option<String>,
+    pub title: String,
+    /// Start of the commit message: `msc/4186`, `spec-review/<area>`.
+    pub commit_subject: String,
+    /// Prompt placeholders beyond the common ones.
+    pub prompt_values: Vec<(String, String)>,
+    pub extra_mounts: Vec<Mount>,
+}
+
+/// Runs an audit whose workspace already holds the text audited against:
+/// gives the agent the implementation's code and its previous findings, then
+/// merges the new findings in.
+pub fn run_audit(
+    ctx: &mut Context,
+    job: &Job,
+    workspace: &Path,
+    target: AuditTarget,
+    anchor_of: impl Fn(&AgentDivergence) -> Result<Option<Anchor>, String>,
+) -> Result<()> {
+    let implementation_id = target.implementation_id;
+    let implementation: &Implementation = ctx
+        .config
+        .implementation(implementation_id)
+        .expect("planned from the configuration");
 
     // Earlier findings, for the agent to update.
-    let previous_support: Option<Support> = ctx
-        .store
-        .read_toml(&support_path(number, implementation_id))?;
+    let previous_support: Option<Support> = ctx.store.read_toml(&target.support_path)?;
     let mut previous_divergences = BTreeMap::new();
     for id in previous_support.iter().flat_map(|s| &s.divergences) {
         if let Some(divergence) = ctx
@@ -186,17 +248,21 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let checkout = ctx.store.path(&implementation.source.path);
     let commit = head_commit(&checkout)?;
     let version = sources::describe(ctx.store, &implementation.source, &commit);
-    let prompt = ctx.prompt(
-        Profile::DivergenceAudit,
-        &[
-            ("number", &number.to_string()),
-            ("title", &meta.title),
-            ("implementation", &implementation.name),
-            ("commit", &commit),
-            ("previous", previous_text),
-        ],
+    let mut values: Vec<(&str, &str)> = vec![
+        ("title", &target.title),
+        ("implementation", &implementation.name),
+        ("commit", &commit),
+        ("previous", previous_text),
+        ("prefix", &target.id_prefix),
+    ];
+    values.extend(
+        target
+            .prompt_values
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str())),
     );
-    let mounts = [
+    let prompt = ctx.prompt(job.profile, &values);
+    let mut mounts = vec![
         Mount {
             source: checkout.clone(),
             target: "/repo".into(),
@@ -208,28 +274,35 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             read_only: true,
         },
     ];
+    mounts.extend(target.extra_mounts.iter().cloned());
 
-    let document = msc::text_path(number);
     let open_previous: BTreeSet<String> = previous_divergences
         .iter()
         .filter(|(_, d)| d.fixed_in.is_none())
         .map(|(id, _)| id.clone())
         .collect();
-    let out = workspace.join("out/support.toml");
-    let agent: AgentSupport = ctx.run_agent(job, &workspace, &mounts, &prompt, || {
+    let out: PathBuf = workspace.join("out/support.toml");
+    let prefix = &target.id_prefix;
+    let (agent, anchors) = ctx.run_agent(job, workspace, &mounts, &prompt, || {
         let agent: AgentSupport = read_agent_toml(&out)?;
         let mut problems = Vec::new();
-        let prefix = format!("msc{number}-");
         let mut ids = BTreeSet::new();
+        let mut anchors = BTreeMap::new();
         for divergence in &agent.divergence {
-            if !divergence.id.starts_with(&prefix) || !is_slug(&divergence.id) {
-                problems.push(format!("divergence id {:?} must be {prefix}<slug>", divergence.id));
+            if !divergence.id.starts_with(prefix.as_str()) || !is_slug(&divergence.id) {
+                problems.push(format!(
+                    "divergence id {:?} must be {prefix}<lowercase-hyphenated-slug>",
+                    divergence.id
+                ));
             }
             if !ids.insert(divergence.id.clone()) {
                 problems.push(format!("divergence id {:?} is used twice", divergence.id));
             }
-            if let Err(problem) = super::ambiguity::find_quote(&document, &text, &divergence.quote) {
-                problems.push(format!("{}: {problem}", divergence.id));
+            match anchor_of(divergence) {
+                Ok(anchor) => {
+                    anchors.insert(divergence.id.clone(), anchor);
+                }
+                Err(problem) => problems.push(format!("{}: {problem}", divergence.id)),
             }
         }
         for missing in open_previous.difference(&ids) {
@@ -237,7 +310,11 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                 "earlier divergence {missing} is missing; list it, with fixed = true if it no longer applies"
             ));
         }
-        if problems.is_empty() { Ok(agent) } else { Err(problems) }
+        if problems.is_empty() {
+            Ok((agent, anchors))
+        } else {
+            Err(problems)
+        }
     })?;
 
     let here = ImplementationVersion {
@@ -248,29 +325,26 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let mut ids = BTreeSet::new();
     for item in &agent.divergence {
         let previous = previous_divergences.get(&item.id);
-        let anchor = super::ambiguity::find_quote(&document, &text, &item.quote)
-            .ok()
-            .flatten()
-            .map(Anchor::Text);
+        if item.fixed && previous.is_none() {
+            // A new divergence that is already fixed is noise.
+            continue;
+        }
         let fixed_in = match previous.and_then(|p| p.fixed_in.clone()) {
             Some(fixed) => Some(fixed),
             None if item.fixed => Some(here.clone()),
             None => None,
         };
-        if item.fixed && previous.is_none() {
-            // A new divergence that is already fixed is noise.
-            continue;
-        }
         let mut code = item.code.clone();
         code.sort();
         let divergence = Divergence {
             id: item.id.clone(),
-            implementation: implementation_id.clone(),
+            implementation: implementation_id.to_owned(),
             title: item.title.trim().to_owned(),
             description: item.description.trim().to_owned(),
             severity: item.severity,
-            msc: Some(number),
-            anchor,
+            msc: target.msc,
+            area: target.area.clone(),
+            anchor: anchors.get(&item.id).cloned().flatten(),
             code,
             found_in: previous.map_or_else(|| here.clone(), |p| p.found_in.clone()),
             fixed_in,
@@ -288,7 +362,7 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     evidence.sort();
     let support = Support {
         provenance: Some(provenance),
-        implementation: implementation_id.clone(),
+        implementation: implementation_id.to_owned(),
         commit,
         version,
         status: agent.status,
@@ -297,14 +371,16 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         evidence,
         divergences: ids.into_iter().collect(),
     };
-    ctx.store
-        .write_toml(&support_path(number, implementation_id), &support)?;
+    ctx.store.write_toml(&target.support_path, &support)?;
     ctx.store.commit(
         &[
-            &support_path(number, implementation_id),
+            &target.support_path,
             &format!("divergence/{implementation_id}"),
         ],
-        &format!("msc/{number}: audit {implementation_id} support"),
+        &format!(
+            "{}: audit {implementation_id} support",
+            target.commit_subject
+        ),
     )?;
     Ok(())
 }

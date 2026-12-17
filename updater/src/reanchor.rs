@@ -63,6 +63,7 @@ pub fn anchored_files(store: &Store) -> Result<Vec<String>> {
             files.push(rel);
         }
     }
+    collect_named(store, "spec-review", "ambiguities.toml", &mut files)?;
     for implementation in store.list_dir("divergence")? {
         for name in store.list_dir(&format!("divergence/{implementation}"))? {
             files.push(format!("divergence/{implementation}/{name}"));
@@ -70,6 +71,19 @@ pub fn anchored_files(store: &Store) -> Result<Vec<String>> {
     }
     collect_tomls(store, "tickets", &mut files)?;
     Ok(files)
+}
+
+/// Files called `name` anywhere under `dir`.
+fn collect_named(store: &Store, dir: &str, name: &str, out: &mut Vec<String>) -> Result<()> {
+    for entry in store.list_dir(dir)? {
+        let rel = format!("{dir}/{entry}");
+        if entry == name {
+            out.push(rel);
+        } else if store.path(&rel).is_dir() {
+            collect_named(store, &rel, name, out)?;
+        }
+    }
+    Ok(())
 }
 
 fn collect_tomls(store: &Store, dir: &str, out: &mut Vec<String>) -> Result<()> {
@@ -97,7 +111,7 @@ pub fn for_each_anchor(
             return Ok(false);
         };
         for ambiguity in &mut file.ambiguity {
-            if let Some(anchor) = &mut ambiguity.anchor {
+            if let Some(Anchor::Text(anchor)) = &mut ambiguity.anchor {
                 changed |= f(anchor);
             }
         }

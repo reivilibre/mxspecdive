@@ -1,6 +1,7 @@
-//! MSC ambiguity review: finds the gaps an MSC leaves, with advice on what to
-//! do meanwhile. Every quote must be found in the MSC text, and becomes a
-//! text anchor.
+//! Ambiguity reviews: find the gaps a text leaves, with advice on what to do
+//! meanwhile. This module has the MSC review and what it shares with the
+//! review of the base spec (`spec_review`): the agent's output format and
+//! its validation. Every finding must be anchored to something that exists.
 
 use std::collections::BTreeSet;
 
@@ -10,7 +11,7 @@ use serde::Deserialize;
 use super::{
     Context, Job, Profile, Subject, base_inputs, is_slug, msc_tier, read_agent_toml, staleness,
 };
-use crate::anchor::{self, TextAnchor};
+use crate::anchor::{self, Anchor, TextAnchor};
 use crate::model::{Advice, Ambiguities, Ambiguity, AmbiguityCategory, Severity};
 use crate::msc;
 use crate::playpen::Mount;
@@ -22,23 +23,40 @@ pub fn path(number: u32) -> String {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AgentAmbiguities {
+pub struct AgentAmbiguities {
     #[serde(default)]
-    ambiguity: Vec<AgentAmbiguity>,
+    pub ambiguity: Vec<AgentAmbiguity>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AgentAmbiguity {
-    id: String,
-    title: String,
-    category: AmbiguityCategory,
-    severity: Severity,
-    description: String,
-    quote: String,
-    advice: String,
+pub struct AgentAmbiguity {
+    pub id: String,
+    pub title: String,
+    pub category: AmbiguityCategory,
+    pub severity: Severity,
+    pub description: String,
+    /// Text the finding concerns, or `""`.
     #[serde(default)]
-    resolved: bool,
+    pub quote: String,
+    /// Or a place in a schema (spec reviews only).
+    pub api: Option<String>,
+    pub operation_id: Option<String>,
+    pub event: Option<String>,
+    pub pointer: Option<String>,
+    pub advice: String,
+    #[serde(default)]
+    pub resolved: bool,
+}
+
+impl AgentAmbiguity {
+    /// Whether it names a place in a schema.
+    pub fn has_schema_target(&self) -> bool {
+        self.api.is_some()
+            || self.operation_id.is_some()
+            || self.event.is_some()
+            || self.pointer.is_some()
+    }
 }
 
 pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
@@ -55,6 +73,7 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
                 profile: Profile::AmbiguityReview,
                 tier: msc_tier(ctx.config, &meta),
                 new,
+                heat: 0,
                 updated_at: meta.updated_at.clone(),
                 subject: Subject::Msc(meta),
                 inputs,
@@ -73,14 +92,7 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let text = super::msc_text(ctx.store, meta)?;
     std::fs::write(workspace.join("msc.md"), &text)?;
 
-    let previous_text = match ctx.store.read_text(&path(number))? {
-        Some(previous) => {
-            std::fs::write(workspace.join("previous.toml"), previous)?;
-            "\n`/work/previous.toml` is the review of an earlier version of this MSC. Update it: \
-             keep the IDs of gaps that remain, and mark ones the MSC now answers as resolved."
-        }
-        None => "",
-    };
+    let previous_text = previous_review(ctx, &path(number), &workspace, "MSC")?;
     let prompt = ctx.prompt(
         Profile::AmbiguityReview,
         &[
@@ -99,7 +111,12 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let out = workspace.join("out/ambiguities.toml");
     let ambiguity = ctx.run_agent(job, &workspace, &mounts, &prompt, || {
         let agent: AgentAmbiguities = read_agent_toml(&out)?;
-        validate(&agent, &document, &text)
+        validate(&agent, |item| {
+            if item.has_schema_target() {
+                return Err("MSC reviews only quote text; remove the schema fields".to_owned());
+            }
+            Ok(find_quote(&document, &text, &item.quote)?.map(Anchor::Text))
+        })
     })?;
 
     let file = Ambiguities {
@@ -114,10 +131,38 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     Ok(())
 }
 
-fn validate(
+/// Puts an earlier review in the workspace, returning the prompt's note
+/// about it (or `""`).
+pub fn previous_review(
+    ctx: &Context,
+    rel: &str,
+    workspace: &std::path::Path,
+    what: &str,
+) -> Result<&'static str> {
+    Ok(match ctx.store.read_text(rel)? {
+        Some(previous) => {
+            std::fs::write(workspace.join("previous.toml"), previous)?;
+            match what {
+                "MSC" => {
+                    "\n`/work/previous.toml` is the review of an earlier version of this MSC. \
+                     Update it: keep the IDs of gaps that remain, and mark ones the MSC now \
+                     answers as resolved."
+                }
+                _ => {
+                    "\n`/work/previous.toml` is the review of an earlier version of this area. \
+                     Update it: keep the IDs of gaps that remain, and mark ones the text now \
+                     answers as resolved."
+                }
+            }
+        }
+        None => "",
+    })
+}
+
+/// Checks the agent's findings, anchoring each with `anchor_of`.
+pub fn validate(
     agent: &AgentAmbiguities,
-    document: &str,
-    text: &str,
+    anchor_of: impl Fn(&AgentAmbiguity) -> Result<Option<Anchor>, String>,
 ) -> Result<Vec<Ambiguity>, Vec<String>> {
     let mut problems = Vec::new();
     let mut seen = BTreeSet::new();
@@ -141,7 +186,7 @@ fn validate(
                 problems.push(format!("{}: {field} is empty", item.id));
             }
         }
-        let anchor = match find_quote(document, text, &item.quote) {
+        let anchor = match anchor_of(item) {
             Ok(anchor) => anchor,
             Err(problem) => {
                 problems.push(format!("{}: {problem}", item.id));
@@ -171,6 +216,17 @@ fn validate(
 
 /// Turns an agent's quote into an anchor; `""` means none.
 pub fn find_quote(document: &str, text: &str, quote: &str) -> Result<Option<TextAnchor>, String> {
+    find_quote_within(document, text, 0..text.len(), quote)
+}
+
+/// Like [`find_quote`], but the quote must lie within `range` of `text`
+/// (an area of a document); the anchor is on the whole document.
+pub fn find_quote_within(
+    document: &str,
+    text: &str,
+    range: std::ops::Range<usize>,
+    quote: &str,
+) -> Result<Option<TextAnchor>, String> {
     let quote = quote.trim();
     if quote.is_empty() {
         return Ok(None);
@@ -184,10 +240,12 @@ pub fn find_quote(document: &str, text: &str, quote: &str) -> Result<Option<Text
         start: 0,
         orphaned: false,
     };
-    match anchor::locate(text, &probe) {
+    let offset = range.start;
+    match anchor::locate(&text[range], &probe) {
         Some(found) => {
-            let mut anchor = anchor::quote(document, text, found.start, found.end);
-            anchor.heading = markdown::heading_at(text, found.start);
+            let start = offset + found.start;
+            let mut anchor = anchor::quote(document, text, start, offset + found.end);
+            anchor.heading = markdown::heading_at(text, start);
             Ok(Some(anchor))
         }
         None => Err(format!(
@@ -211,9 +269,17 @@ mod tests {
             severity: Severity::Medium,
             description: "Unbounded.".into(),
             quote: quote.into(),
+            api: None,
+            operation_id: None,
+            event: None,
+            pointer: None,
             advice: "Limit to 255 bytes.".into(),
             resolved: false,
         }
+    }
+
+    fn quote_only(item: &AgentAmbiguity) -> Result<Option<Anchor>, String> {
+        Ok(find_quote("msc/1/text.md", TEXT, &item.quote)?.map(Anchor::Text))
     }
 
     #[test]
@@ -221,8 +287,10 @@ mod tests {
         let agent = AgentAmbiguities {
             ambiguity: vec![item("name-length", "room name is a string")],
         };
-        let out = validate(&agent, "msc/1/text.md", TEXT).unwrap();
-        let anchor = out[0].anchor.as_ref().unwrap();
+        let out = validate(&agent, quote_only).unwrap();
+        let Some(Anchor::Text(anchor)) = &out[0].anchor else {
+            panic!("{out:?}")
+        };
         assert_eq!(anchor.exact, "room name is a string");
         assert_eq!(anchor.heading.as_deref(), Some("proposal"));
     }
@@ -236,8 +304,20 @@ mod tests {
                 item("x", ""),
             ],
         };
-        let problems = validate(&agent, "msc/1/text.md", TEXT).unwrap_err();
+        let problems = validate(&agent, quote_only).unwrap_err();
         assert_eq!(problems.len(), 3, "{problems:?}");
+    }
+
+    #[test]
+    fn quotes_within_an_area_anchor_on_the_document() {
+        let text = "## A\n\nSame words.\n\n## B\n\nSame words.\n";
+        let b = text.find("## B").unwrap();
+        let anchor = find_quote_within("spec:x.md", text, b..text.len(), "Same words.")
+            .unwrap()
+            .unwrap();
+        assert_eq!(anchor.start, text.rfind("Same words.").unwrap());
+        assert_eq!(anchor.heading.as_deref(), Some("b"));
+        assert!(find_quote_within("spec:x.md", text, 0..b, "## B").is_err());
     }
 
     #[test]
@@ -252,9 +332,25 @@ description = "What is unanswered."
 quote = "The room name is a string."
 advice = "What to do."
 resolved = false
+
+[[ambiguity]]
+id = "schema-one"
+title = "T"
+category = "missing-limit"
+severity = "low"
+description = "D"
+api = "client-server"
+operation_id = "createRoom"
+pointer = "/requestBody/content/application~1json/schema/properties/name"
+advice = "A"
 "#;
         let agent: AgentAmbiguities = toml::from_str(text).unwrap();
-        assert_eq!(agent.ambiguity.len(), 1);
+        assert_eq!(agent.ambiguity.len(), 2);
+        assert!(!agent.ambiguity[0].has_schema_target());
+        assert_eq!(
+            agent.ambiguity[1].operation_id.as_deref(),
+            Some("createRoom")
+        );
         let empty: AgentAmbiguities = toml::from_str("").unwrap();
         assert!(empty.ambiguity.is_empty());
     }

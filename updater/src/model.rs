@@ -284,7 +284,7 @@ pub struct Ambiguity {
     pub severity: Severity,
     pub description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<TextAnchor>,
+    pub anchor: Option<Anchor>,
     pub advice: Advice,
     /// The MSC now answers this; kept so the history is visible.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -352,8 +352,11 @@ pub struct Divergence {
     pub title: String,
     pub description: String,
     pub severity: Severity,
+    /// What the divergence is from: an MSC, or an area of the base spec.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub msc: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Anchor>,
     #[serde(default)]
