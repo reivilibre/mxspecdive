@@ -28,6 +28,27 @@ RUN cd /tmp \
     && rm "${asset}" \
     && maki --version
 
+# matrix-spec's schema checks also need python-jsonpath, which trixie doesn't
+# package. A pure Python wheel with no dependencies, so unpacking it is
+# installing it.
+# renovate: datasource=pypi depName=python-jsonpath
+ARG PYTHON_JSONPATH_VERSION=2.4.1
+# Checked against PyPI's own checksums, so that Renovate can bump the
+# version alone.
+RUN cd /tmp \
+    && release="https://pypi.org/pypi/python-jsonpath/${PYTHON_JSONPATH_VERSION}/json" \
+    && wheel="python_jsonpath-${PYTHON_JSONPATH_VERSION}-py3-none-any.whl" \
+    && curl -fsSL "${release}" \
+        | jq -r --arg wheel "${wheel}" '.urls[] | select(.filename == $wheel) | "\(.digests.sha256)  \(.url)"' \
+        > wheel.sha256 \
+    && curl -fsSL -o "${wheel}" "$(cut -d' ' -f3 wheel.sha256)" \
+    && echo "$(cut -d' ' -f1 wheel.sha256)  ${wheel}" | sha256sum -c - \
+    && site="$(python3 -c 'import sys; print("/usr/local/lib/python3.%d/dist-packages" % sys.version_info.minor)')" \
+    && mkdir -p "${site}" \
+    && python3 -m zipfile -e "${wheel}" "${site}" \
+    && rm "${wheel}" wheel.sha256 \
+    && python3 -c 'import jsonpath'
+
 RUN useradd --create-home --home-dir /home/user --uid 1000 user
 USER user
 WORKDIR /work
