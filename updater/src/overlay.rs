@@ -61,12 +61,19 @@ impl Checkout {
         if patch.trim().is_empty() {
             return Ok(());
         }
-        git_with_input(&self.path, &["apply", "--3way", "--whitespace=nowarn", "-"], patch.as_bytes())
-            .map(|_| ())
-            .context("patch does not apply")?;
+        git_with_input(
+            &self.path,
+            &["apply", "--3way", "--whitespace=nowarn", "-"],
+            patch.as_bytes(),
+        )
+        .map(|_| ())
+        .context("patch does not apply")?;
         let conflicted = git(&self.path, &["diff", "--name-only", "--diff-filter=U"])?;
         if !conflicted.trim().is_empty() {
-            bail!("patch conflicts in {}", conflicted.trim().replace('\n', ", "));
+            bail!(
+                "patch conflicts in {}",
+                conflicted.trim().replace('\n', ", ")
+            );
         }
         Ok(())
     }
@@ -80,7 +87,12 @@ impl Checkout {
 
 /// Re-applies conversions whose base is out of date, and recomputes overlays
 /// whose patch changed. One commit per MSC.
-pub fn refresh_all(store: &mut Store, config: &Config, base: &Spec, base_commit: &str) -> Result<()> {
+pub fn refresh_all(
+    store: &mut Store,
+    config: &Config,
+    base: &Spec,
+    base_commit: &str,
+) -> Result<()> {
     let source = store.path(&config.spec.path);
     for meta in msc::included(store)? {
         let number = meta.number;
@@ -101,7 +113,10 @@ pub fn refresh_all(store: &mut Store, config: &Config, base: &Spec, base_commit:
                         .insert("base".into(), base_commit.to_owned());
                     store.write_text(&patch_path(number), &rebased)?;
                     store.write_toml(&conversion_path(number), &conversion)?;
-                    message = Some(format!("msc/{number}: rebase conversion onto {}", &base_commit[..12]));
+                    message = Some(format!(
+                        "msc/{number}: rebase conversion onto {}",
+                        &base_commit[..12]
+                    ));
                 }
                 Err(e) => {
                     // Left stale: the conversion profile will redo it.
@@ -112,9 +127,9 @@ pub fn refresh_all(store: &mut Store, config: &Config, base: &Spec, base_commit:
         }
 
         let existing: Option<Overlay> = store.read_toml(&overlay_path(number))?;
-        let up_to_date = existing
-            .as_ref()
-            .is_some_and(|o| o.patch_hash == conversion.patch_hash && o.base_commit == conversion.base_commit);
+        let up_to_date = existing.as_ref().is_some_and(|o| {
+            o.patch_hash == conversion.patch_hash && o.base_commit == conversion.base_commit
+        });
         if !up_to_date {
             let patch = store.read_text(&patch_path(number))?.unwrap_or_default();
             match compute(&source, base, base_commit, number, &patch) {
@@ -140,7 +155,13 @@ pub fn rebase(source: &Path, patch: &str, commit: &str) -> Result<String> {
 }
 
 /// The overlay for `patch` against the base spec at `base_commit`.
-pub fn compute(source: &Path, base: &Spec, base_commit: &str, number: u32, patch: &str) -> Result<Overlay> {
+pub fn compute(
+    source: &Path,
+    base: &Spec,
+    base_commit: &str,
+    number: u32,
+    patch: &str,
+) -> Result<Overlay> {
     let checkout = Checkout::new(source, base_commit)?;
     checkout.apply(patch)?;
     let patched = Spec::load(&checkout.path).context("loading the patched spec")?;
@@ -182,11 +203,15 @@ mod tests {
         assert!(patch.contains("maxLength: 512"));
 
         let overlay = compute(root, &base, &commit, 9999, &patch).unwrap();
-        assert!(overlay.change.iter().any(|c| matches!(c,
+        assert!(
+            overlay.change.iter().any(|c| matches!(c,
             diff::Change::SchemaAdded { anchor, new_json }
                 if anchor.operation_id.as_deref() == Some("joinRoomById")
                     && anchor.pointer.ends_with("/properties/reason/maxLength")
-                    && new_json == "512")), "{:#?}", overlay.change);
+                    && new_json == "512")),
+            "{:#?}",
+            overlay.change
+        );
 
         // Rebasing onto the same commit is a no-op.
         assert_eq!(rebase(root, &patch, &commit).unwrap(), patch);

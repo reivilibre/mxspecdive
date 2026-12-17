@@ -46,12 +46,19 @@ struct Orphan {
 
 /// An orphan's ID: stable across runs, as it is derived from the quote.
 fn orphan_id(anchor: &TextAnchor) -> String {
-    hash_str(&format!("{}\n{}\n{}", anchor.prefix, anchor.exact, anchor.suffix))[7..19].to_owned()
+    hash_str(&format!(
+        "{}\n{}\n{}",
+        anchor.prefix, anchor.exact, anchor.suffix
+    ))[7..19]
+        .to_owned()
 }
 
-/// Orphaned anchors, by document, with the files holding them.
-fn orphans(ctx: &Context) -> Result<BTreeMap<String, (Vec<TextAnchor>, Vec<String>)>> {
-    let mut by_document: BTreeMap<String, (Vec<TextAnchor>, Vec<String>)> = BTreeMap::new();
+/// Orphaned anchors and the files holding them.
+type OrphansByDocument = BTreeMap<String, (Vec<TextAnchor>, Vec<String>)>;
+
+/// Orphaned anchors, by document.
+fn orphans(ctx: &Context) -> Result<OrphansByDocument> {
+    let mut by_document = OrphansByDocument::new();
     for rel in anchored_files(ctx.store)? {
         let mut found = Vec::new();
         // Read-only pass: the closure changes nothing, so nothing is written.
@@ -129,33 +136,41 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             })
             .collect(),
     };
-    std::fs::write(workspace.join("orphans.toml"), crate::store::to_toml(&file)?)?;
+    std::fs::write(
+        workspace.join("orphans.toml"),
+        crate::store::to_toml(&file)?,
+    )?;
 
     let prompt = ctx.prompt(Profile::AnchorRelocation, &[]);
     let out = workspace.join("out/relocated.toml");
-    let relocated: BTreeMap<String, Option<TextAnchor>> = ctx.run_agent(job, &workspace, &[], &prompt, || {
-        let agent: AgentRelocated = read_agent_toml(&out)?;
-        let mut problems = Vec::new();
-        let mut relocated = BTreeMap::new();
-        for item in &agent.anchor {
-            if !orphans.contains_key(&item.id) {
-                problems.push(format!("unknown orphan id {:?}", item.id));
-                continue;
-            }
-            match super::ambiguity::find_quote(document, &text, &item.quote) {
-                Ok(anchor) => {
-                    relocated.insert(item.id.clone(), anchor);
+    let relocated: BTreeMap<String, Option<TextAnchor>> =
+        ctx.run_agent(job, &workspace, &[], &prompt, || {
+            let agent: AgentRelocated = read_agent_toml(&out)?;
+            let mut problems = Vec::new();
+            let mut relocated = BTreeMap::new();
+            for item in &agent.anchor {
+                if !orphans.contains_key(&item.id) {
+                    problems.push(format!("unknown orphan id {:?}", item.id));
+                    continue;
                 }
-                Err(problem) => problems.push(format!("{}: {problem}", item.id)),
+                match super::ambiguity::find_quote(document, &text, &item.quote) {
+                    Ok(anchor) => {
+                        relocated.insert(item.id.clone(), anchor);
+                    }
+                    Err(problem) => problems.push(format!("{}: {problem}", item.id)),
+                }
             }
-        }
-        for id in orphans.keys() {
-            if !relocated.contains_key(id) {
-                problems.push(format!("orphan {id} is missing from the output"));
+            for id in orphans.keys() {
+                if !relocated.contains_key(id) {
+                    problems.push(format!("orphan {id} is missing from the output"));
+                }
             }
-        }
-        if problems.is_empty() { Ok(relocated) } else { Err(problems) }
-    })?;
+            if problems.is_empty() {
+                Ok(relocated)
+            } else {
+                Err(problems)
+            }
+        })?;
 
     let mut placed = 0;
     for rel in files {
@@ -165,7 +180,8 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             }
             match relocated.get(&orphan_id(anchor)) {
                 Some(Some(new)) => {
-                    let mut new = anchor::quote(document, &text, new.start, new.start + new.exact.len());
+                    let mut new =
+                        anchor::quote(document, &text, new.start, new.start + new.exact.len());
                     new.heading = markdown::heading_at(&text, new.start);
                     *anchor = new;
                     placed += 1;
@@ -176,11 +192,15 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         })?;
     }
     let paths: Vec<&str> = files.iter().map(String::as_str).collect();
-    ctx.store.commit(&paths, &format!("{document}: relocate {placed} anchor(s)"))?;
+    ctx.store
+        .commit(&paths, &format!("{document}: relocate {placed} anchor(s)"))?;
     if placed < orphans.len() {
         // Recorded as a failure, so the rest aren't retried until the
         // document (or the set of orphans) changes.
-        bail!("{} anchor(s) are gone from {document}", orphans.len() - placed);
+        bail!(
+            "{} anchor(s) are gone from {document}",
+            orphans.len() - placed
+        );
     }
     Ok(())
 }

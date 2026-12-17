@@ -37,7 +37,9 @@ pub struct GitHub {
 impl GitHub {
     pub fn new(http: Http, token: Option<String>) -> GitHub {
         if token.is_none() {
-            log::warn!("GITHUB_TOKEN is not set: GitHub API limits are much lower, and review threads are skipped");
+            log::warn!(
+                "GITHUB_TOKEN is not set: GitHub API limits are much lower, and review threads are skipped"
+            );
         }
         GitHub { http, token }
     }
@@ -139,7 +141,10 @@ impl Forge for GitHub {
                 threads.push(ReviewThread {
                     id: str_field(node, "id"),
                     url: str_field(first, "url"),
-                    author: first["author"]["login"].as_str().unwrap_or("ghost").to_owned(),
+                    author: first["author"]["login"]
+                        .as_str()
+                        .unwrap_or("ghost")
+                        .to_owned(),
                     created_at: str_field(first, "createdAt"),
                     comment_count: node["comments"]["totalCount"].as_u64().unwrap_or(0) as u32,
                     body: str_field(first, "bodyText"),
@@ -153,7 +158,9 @@ impl Forge for GitHub {
             if connection["pageInfo"]["hasNextPage"].as_bool() != Some(true) {
                 break;
             }
-            cursor = connection["pageInfo"]["endCursor"].as_str().map(str::to_owned);
+            cursor = connection["pageInfo"]["endCursor"]
+                .as_str()
+                .map(str::to_owned);
         }
         Ok(threads)
     }

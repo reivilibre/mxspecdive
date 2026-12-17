@@ -46,7 +46,12 @@ struct Cli {
     data: PathBuf,
     /// Where LLM job workspaces go. When running in a container, it must be
     /// under a path mapped by `MSD_HOST_PATH_MAP`.
-    #[arg(long, env = "MSD_SCRATCH", default_value = "/tmp/msd-scratch", global = true)]
+    #[arg(
+        long,
+        env = "MSD_SCRATCH",
+        default_value = "/tmp/msd-scratch",
+        global = true
+    )]
     scratch: PathBuf,
     /// Don't push the data repo (for local runs).
     #[arg(long, global = true)]
@@ -146,7 +151,12 @@ fn main() -> Result<()> {
                 model,
             };
             for job in jobs::plan(&ctx)? {
-                println!("tier {} {} {}", job.tier, if job.new { "new  " } else { "stale" }, job.key());
+                println!(
+                    "tier {} {} {}",
+                    job.tier,
+                    if job.new { "new  " } else { "stale" },
+                    job.key()
+                );
             }
         }
         Command::Jobs => {
@@ -177,7 +187,8 @@ fn main() -> Result<()> {
 
 fn load_spec(store: &Store, config: &Config) -> Result<(Spec, String)> {
     let root = store.path(&config.spec.path);
-    let commit = git::head_commit(&root).context("is the matrix-spec submodule checked out? Run `msd sources`")?;
+    let commit = git::head_commit(&root)
+        .context("is the matrix-spec submodule checked out? Run `msd sources`")?;
     Ok((Spec::load(&root)?, commit))
 }
 
@@ -186,7 +197,13 @@ fn start_proxy(config: &Config, secrets: &LlmSecrets) -> Result<proxy::Proxy> {
     proxy::Proxy::start(bind, secrets, config.llm.protocol, &config.budget)
 }
 
-fn run_jobs(cli: &Cli, config: &Config, store: &mut Store, spec: &Spec, commit: String) -> Result<()> {
+fn run_jobs(
+    cli: &Cli,
+    config: &Config,
+    store: &mut Store,
+    spec: &Spec,
+    commit: String,
+) -> Result<()> {
     let secrets = LlmSecrets::from_env()?;
     let proxy = start_proxy(config, &secrets)?;
     let playpen = playpen::Playpen::new(
@@ -210,8 +227,14 @@ fn run_jobs(cli: &Cli, config: &Config, store: &mut Store, spec: &Spec, commit: 
     jobs::run(&mut ctx, &proxy.usage)?;
     log::info!(
         "LLM usage this run: {} request(s), {} token(s)",
-        proxy.usage.requests.load(std::sync::atomic::Ordering::Relaxed),
-        proxy.usage.tokens.load(std::sync::atomic::Ordering::Relaxed)
+        proxy
+            .usage
+            .requests
+            .load(std::sync::atomic::Ordering::Relaxed),
+        proxy
+            .usage
+            .tokens
+            .load(std::sync::atomic::Ordering::Relaxed)
     );
     Ok(())
 }

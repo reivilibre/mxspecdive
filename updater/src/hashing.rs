@@ -28,11 +28,9 @@ pub fn now_rfc3339() -> String {
 /// Whole days between an RFC 3339 timestamp and now; `None` if it doesn't
 /// parse.
 pub fn days_since(timestamp: &str) -> Option<i64> {
-    let then = time::OffsetDateTime::parse(
-        timestamp,
-        &time::format_description::well_known::Rfc3339,
-    )
-    .ok()?;
+    let then =
+        time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339)
+            .ok()?;
     Some((time::OffsetDateTime::now_utc() - then).whole_days())
 }
 

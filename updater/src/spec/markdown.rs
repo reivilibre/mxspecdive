@@ -32,16 +32,17 @@ pub fn blocks(text: &str) -> Vec<Block> {
     let mut lines = line_ranges(text).peekable();
     let mut paragraph: Option<(usize, usize)> = None;
 
-    let flush = |paragraph: &mut Option<(usize, usize)>, out: &mut Vec<Block>, heading: &Option<String>| {
-        if let Some((start, end)) = paragraph.take() {
-            out.push(Block {
-                kind: BlockKind::Paragraph,
-                start,
-                end,
-                heading: heading.clone(),
-            });
-        }
-    };
+    let flush =
+        |paragraph: &mut Option<(usize, usize)>, out: &mut Vec<Block>, heading: &Option<String>| {
+            if let Some((start, end)) = paragraph.take() {
+                out.push(Block {
+                    kind: BlockKind::Paragraph,
+                    start,
+                    end,
+                    heading: heading.clone(),
+                });
+            }
+        };
 
     let mut first = true;
     while let Some((start, end)) = lines.next() {
@@ -190,7 +191,10 @@ mod tests {
 
     #[test]
     fn heading_ids_follow_goldmark() {
-        assert_eq!(heading_id("## `m.room.member` & friends"), "mroommember--friends");
+        assert_eq!(
+            heading_id("## `m.room.member` & friends"),
+            "mroommember--friends"
+        );
         assert_eq!(heading_id("# Room Versions 1.2"), "room-versions-12");
     }
 

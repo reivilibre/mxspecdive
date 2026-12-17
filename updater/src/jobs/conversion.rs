@@ -82,12 +82,25 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         .arg(&ctx.spec_commit)
         .arg(&spec_dir)
         .status()?;
-    anyhow::ensure!(archive.success(), "exporting matrix-spec at {}", ctx.spec_commit);
+    anyhow::ensure!(
+        archive.success(),
+        "exporting matrix-spec at {}",
+        ctx.spec_commit
+    );
     git(&spec_dir, &["init", "-q"])?;
     git(&spec_dir, &["add", "-A"])?;
     git(
         &spec_dir,
-        &["-c", "user.name=msd", "-c", "user.email=msd@localhost", "commit", "-q", "-m", "base"],
+        &[
+            "-c",
+            "user.name=msd",
+            "-c",
+            "user.email=msd@localhost",
+            "commit",
+            "-q",
+            "-m",
+            "base",
+        ],
     )?;
 
     let previous = match ctx.store.read_text(&patch_path(number))? {
@@ -101,7 +114,11 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     };
     let prompt = ctx.prompt(
         Profile::SpecConversion,
-        &[("number", &number.to_string()), ("title", &meta.title), ("previous", previous)],
+        &[
+            ("number", &number.to_string()),
+            ("title", &meta.title),
+            ("previous", previous),
+        ],
     );
 
     let out = workspace.join("out/conversion.toml");
@@ -154,10 +171,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         notes: agent.notes,
     };
     ctx.store.write_text(&patch_path(number), &patch)?;
-    ctx.store.write_toml(&conversion_path(number), &conversion)?;
-    ctx.store.write_toml(&overlay_path(number), &overlay)?;
     ctx.store
-        .commit(&[&msc::dir(number)], &format!("msc/{number}: convert to a spec patch"))?;
+        .write_toml(&conversion_path(number), &conversion)?;
+    ctx.store.write_toml(&overlay_path(number), &overlay)?;
+    ctx.store.commit(
+        &[&msc::dir(number)],
+        &format!("msc/{number}: convert to a spec patch"),
+    )?;
     Ok(())
 }
 
@@ -179,7 +199,9 @@ fn aliases(number: u32, changes: &[Change], given: Vec<EndpointAlias>) -> Vec<En
     let mut aliases: BTreeSet<EndpointAlias> = given.into_iter().collect();
     for change in changes {
         if let Change::EndpointAdded { method, path, .. } = change
-            && !aliases.iter().any(|a| &a.stable_path == path && &a.method == method)
+            && !aliases
+                .iter()
+                .any(|a| &a.stable_path == path && &a.method == method)
             && let Some(unstable_path) = unstable_alias(path, number)
         {
             aliases.insert(EndpointAlias {

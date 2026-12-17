@@ -145,7 +145,7 @@ fn locate_fuzzy(text: &str, anchor: &TextAnchor) -> Option<Match> {
         .take(2000)
         .filter_map(|(start, end)| {
             let similarity = strsim::normalized_levenshtein(&anchor.exact, &text[start..end]);
-            (similarity >= FUZZY_THRESHOLD).then(|| Match {
+            (similarity >= FUZZY_THRESHOLD).then_some(Match {
                 start,
                 end,
                 score: similarity,
@@ -250,7 +250,10 @@ mod tests {
         let start = find(TEXT, "Clients");
         let anchor = quote("doc.md", TEXT, start, start + 14);
         let found = locate(TEXT, &anchor).unwrap();
-        assert_eq!((found.start, found.end, found.score), (start, start + 14, 1.0));
+        assert_eq!(
+            (found.start, found.end, found.score),
+            (start, start + 14, 1.0)
+        );
     }
 
     #[test]
@@ -282,7 +285,10 @@ mod tests {
     fn unrelated_text_orphans_the_anchor() {
         let start = find(TEXT, "Clients");
         let mut anchor = quote("doc.md", TEXT, start, start + 32);
-        let changed = reattach("Something else entirely, with no overlap at all.", &mut anchor);
+        let changed = reattach(
+            "Something else entirely, with no overlap at all.",
+            &mut anchor,
+        );
         assert!(changed);
         assert!(anchor.orphaned);
     }
@@ -303,6 +309,9 @@ mod tests {
         let start = find(text, "«this»");
         let anchor = quote("doc.md", text, start, start + "«this»".len());
         let edited = text.replace("allowed", "permitted");
-        assert_eq!(locate(&edited, &anchor).unwrap().start, find(&edited, "«this»"));
+        assert_eq!(
+            locate(&edited, &anchor).unwrap().start,
+            find(&edited, "«this»")
+        );
     }
 }

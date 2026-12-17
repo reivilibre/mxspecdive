@@ -119,7 +119,10 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let workspace = ctx.workspace(job)?;
     let mut shown = ticket.clone();
     shown.correlation = None;
-    std::fs::write(workspace.join("ticket.toml"), crate::store::to_toml(&shown)?)?;
+    std::fs::write(
+        workspace.join("ticket.toml"),
+        crate::store::to_toml(&shown)?,
+    )?;
 
     // The mentioned MSCs' texts, and a summary of everything mentioned.
     std::fs::create_dir_all(workspace.join("mscs"))?;
@@ -143,19 +146,32 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         let Some((api, operation_id)) = key.split_once('/') else {
             continue;
         };
-        if let Some(operation) = ctx.spec.operations.get(&(api.to_owned(), operation_id.to_owned())) {
+        if let Some(operation) = ctx
+            .spec
+            .operations
+            .get(&(api.to_owned(), operation_id.to_owned()))
+        {
             context.endpoint.push(ContextEndpoint {
                 api: api.to_owned(),
                 operation_id: operation_id.to_owned(),
                 method: operation.method.clone(),
                 path: operation.full_path.clone(),
-                summary: operation.resolved["summary"].as_str().unwrap_or_default().to_owned(),
+                summary: operation.resolved["summary"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
             });
         }
     }
-    std::fs::write(workspace.join("context.toml"), crate::store::to_toml(&context)?)?;
+    std::fs::write(
+        workspace.join("context.toml"),
+        crate::store::to_toml(&context)?,
+    )?;
 
-    let prompt = ctx.prompt(Profile::TicketCorrelation, &[("repository", &ticket.repository)]);
+    let prompt = ctx.prompt(
+        Profile::TicketCorrelation,
+        &[("repository", &ticket.repository)],
+    );
     let mounts = [Mount {
         source: ctx.store.path(&ctx.config.spec.path),
         target: "/spec".into(),
@@ -169,15 +185,25 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         let mut problems = Vec::new();
         let mut links = Vec::new();
         for link in &agent.link {
-            let targets = [link.msc.is_some(), link.api.is_some() || link.operation_id.is_some(), link.event.is_some()];
+            let targets = [
+                link.msc.is_some(),
+                link.api.is_some() || link.operation_id.is_some(),
+                link.event.is_some(),
+            ];
             if targets.iter().filter(|t| **t).count() != 1 {
-                problems.push(format!("link {link:?} must give exactly one of msc, api + operation_id, or event"));
+                problems.push(format!(
+                    "link {link:?} must give exactly one of msc, api + operation_id, or event"
+                ));
                 continue;
             }
             let mut anchor = None;
             if let Some(number) = link.msc {
                 match store.read_text(&msc::text_path(number)) {
-                    Ok(Some(text)) => match super::ambiguity::find_quote(&msc::text_path(number), &text, &link.quote) {
+                    Ok(Some(text)) => match super::ambiguity::find_quote(
+                        &msc::text_path(number),
+                        &text,
+                        &link.quote,
+                    ) {
                         Ok(found) => anchor = found.map(Anchor::Text),
                         Err(problem) => problems.push(format!("MSC{number} link: {problem}")),
                     },
@@ -186,7 +212,10 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                 }
             }
             if let (Some(api), Some(operation_id)) = (&link.api, &link.operation_id) {
-                if !spec.operations.contains_key(&(api.clone(), operation_id.clone())) {
+                if !spec
+                    .operations
+                    .contains_key(&(api.clone(), operation_id.clone()))
+                {
                     problems.push(format!("no endpoint {api}/{operation_id} in the spec"));
                 }
             } else if link.api.is_some() || link.operation_id.is_some() {

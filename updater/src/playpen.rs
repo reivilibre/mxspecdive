@@ -84,7 +84,9 @@ impl Playpen {
     pub fn prepare_network(&self) -> Result<()> {
         match self.config.network {
             NetworkMode::Dev => {
-                log::warn!("playpen network mode 'dev': agents have internet access; never use this in CI");
+                log::warn!(
+                    "playpen network mode 'dev': agents have internet access; never use this in CI"
+                );
                 Ok(())
             }
             NetworkMode::Internal => {
@@ -95,7 +97,14 @@ impl Playpen {
                 if self.engine(&["network", "inspect", name]).is_err() {
                     self.engine(&["network", "create", "--internal", name])?;
                 }
-                if let Err(e) = self.engine(&["network", "connect", "--alias", &self.llm.proxy_host, name, &this]) {
+                if let Err(e) = self.engine(&[
+                    "network",
+                    "connect",
+                    "--alias",
+                    &self.llm.proxy_host,
+                    name,
+                    &this,
+                ]) {
                     // Already connected from an earlier step is fine.
                     if !format!("{e:#}").contains("already exists") {
                         return Err(e);
@@ -164,7 +173,10 @@ impl Playpen {
         .map(str::to_owned)
         .collect();
         args.push("--volume".into());
-        args.push(format!("{}:{WORKSPACE}:rw", self.host_path(workspace)?.display()));
+        args.push(format!(
+            "{}:{WORKSPACE}:rw",
+            self.host_path(workspace)?.display()
+        ));
         for mount in mounts {
             args.push("--volume".into());
             args.push(format!(
@@ -189,7 +201,10 @@ impl Playpen {
     ) -> Result<AgentOutcome> {
         let config_dir = workspace.join(AGENT_STATE_DIR).join("config");
         std::fs::create_dir_all(config_dir.join("maki"))?;
-        std::fs::write(config_dir.join("maki/providers.toml"), self.providers_toml())?;
+        std::fs::write(
+            config_dir.join("maki/providers.toml"),
+            self.providers_toml(),
+        )?;
         make_shared(workspace)?;
 
         let name = container_name(job);
@@ -251,7 +266,13 @@ impl Playpen {
 
     /// Runs a command in the playpen image with no network at all, e.g. a
     /// linter over the agent's output.
-    pub fn run_command(&self, job: &str, workspace: &Path, mounts: &[Mount], command: &[&str]) -> Result<CommandOutcome> {
+    pub fn run_command(
+        &self,
+        job: &str,
+        workspace: &Path,
+        mounts: &[Mount],
+        command: &[&str],
+    ) -> Result<CommandOutcome> {
         make_shared(workspace)?;
         let name = container_name(job);
         let mut args = self.base_args(&name, workspace, mounts)?;
@@ -261,7 +282,12 @@ impl Playpen {
         Ok(CommandOutcome { success, output })
     }
 
-    fn run_with_timeout(&self, name: &str, args: &[String], input: &[u8]) -> Result<(bool, String)> {
+    fn run_with_timeout(
+        &self,
+        name: &str,
+        args: &[String],
+        input: &[u8],
+    ) -> Result<(bool, String)> {
         log::debug!("{} {}", self.config.engine, args.join(" "));
         let mut child = Command::new(&self.config.engine)
             .args(args)
@@ -308,7 +334,11 @@ impl Playpen {
             log::debug!("{name} stderr: {}", crate::http::truncate(&stderr, 4000));
         }
         let success = status.is_some_and(|s| s.success());
-        let output = if success { stdout } else { format!("{stdout}\n{stderr}") };
+        let output = if success {
+            stdout
+        } else {
+            format!("{stdout}\n{stderr}")
+        };
         Ok((success, output))
     }
 
@@ -338,7 +368,13 @@ impl Playpen {
 fn container_name(job: &str) -> String {
     let slug: String = job
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect();
     format!("msd-{}-{}", slug.trim_matches('-'), std::process::id())
 }
@@ -391,6 +427,9 @@ mod tests {
 
     #[test]
     fn container_names_are_safe() {
-        assert!(container_name("msc/4186: ambiguity review").starts_with("msd-msc-4186--ambiguity-review-"));
+        assert!(
+            container_name("msc/4186: ambiguity review")
+                .starts_with("msd-msc-4186--ambiguity-review-")
+        );
     }
 }

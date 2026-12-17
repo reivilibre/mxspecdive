@@ -31,7 +31,9 @@ impl<'a> Documents<'a> {
     pub fn get(&mut self, document: &str) -> Option<&str> {
         if !self.cache.contains_key(document) {
             let text = match document.strip_prefix(SPEC_DOCUMENT_PREFIX) {
-                Some(path) => std::fs::read_to_string(self.store.path(&self.spec_path).join(path)).ok(),
+                Some(path) => {
+                    std::fs::read_to_string(self.store.path(&self.spec_path).join(path)).ok()
+                }
                 None => self.store.read_text(document).ok().flatten(),
             };
             self.cache.insert(document.to_owned(), text);
@@ -142,7 +144,10 @@ pub fn reanchor_all(store: &mut Store, config: &Config) -> Result<()> {
     if !changed_files.is_empty() {
         store.commit(
             &changed_files,
-            &format!("anchors: re-attach {} file(s) to current text", changed_files.len()),
+            &format!(
+                "anchors: re-attach {} file(s) to current text",
+                changed_files.len()
+            ),
         )?;
     }
     Ok(())

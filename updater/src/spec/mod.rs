@@ -195,7 +195,8 @@ fn load_documents(root: &Path, rel: &Path, spec: &mut Spec) -> Result<()> {
         } else if name.ends_with(".md") {
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
-            spec.documents.insert(child.to_string_lossy().into_owned(), text);
+            spec.documents
+                .insert(child.to_string_lossy().into_owned(), text);
         }
     }
     Ok(())
@@ -230,7 +231,10 @@ mod tests {
         let join = &spec.operations[&("client-server".into(), "joinRoomById".into())];
         assert_eq!(join.full_path, "/_matrix/client/v3/rooms/{roomId}/join");
         assert!(spec.events.contains_key("m.room.member"));
-        assert!(spec.documents.contains_key("content/client-server-api/_index.md"));
+        assert!(
+            spec.documents
+                .contains_key("content/client-server-api/_index.md")
+        );
         assert!(spec.operations.len() > 200, "{}", spec.operations.len());
     }
 }

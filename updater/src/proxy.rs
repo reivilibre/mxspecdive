@@ -80,8 +80,13 @@ impl Proxy {
         protocol: LlmProtocol,
         budget: &Budget,
     ) -> Result<Proxy> {
-        let server = Arc::new(tiny_http::Server::http(bind).map_err(|e| anyhow!("binding proxy to {bind}: {e}"))?);
-        let port = server.server_addr().to_ip().map_or(bind.port(), |a| a.port());
+        let server = Arc::new(
+            tiny_http::Server::http(bind).map_err(|e| anyhow!("binding proxy to {bind}: {e}"))?,
+        );
+        let port = server
+            .server_addr()
+            .to_ip()
+            .map_or(bind.port(), |a| a.port());
         let phantom_token = random_token()?;
         let usage = Arc::new(Usage {
             tokens: AtomicU64::new(0),
@@ -134,7 +139,10 @@ fn error_response(status: u16, message: &str) -> tiny_http::Response<std::io::Cu
     let body = serde_json::json!({"error": {"message": message, "type": "msd_proxy"}}).to_string();
     tiny_http::Response::from_string(body)
         .with_status_code(status)
-        .with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").expect("valid header"))
+        .with_header(
+            tiny_http::Header::from_bytes("Content-Type", "application/json")
+                .expect("valid header"),
+        )
 }
 
 fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usage>, token: &str) {
@@ -173,7 +181,9 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
 
     let url = format!("{}{path}", upstream.base_url);
     let method = request.method().as_str().to_owned();
-    let mut outbound = ureq::http::Request::builder().method(method.as_str()).uri(&url);
+    let mut outbound = ureq::http::Request::builder()
+        .method(method.as_str())
+        .uri(&url);
     for header in request.headers() {
         let name = header.field.as_str().as_str().to_ascii_lowercase();
         if FORWARDED_HEADERS.contains(&name.as_str()) {
@@ -182,7 +192,9 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
     }
     outbound = outbound.header("accept-encoding", "identity");
     outbound = match upstream.protocol {
-        LlmProtocol::Openai => outbound.header("authorization", format!("Bearer {}", upstream.api_key)),
+        LlmProtocol::Openai => {
+            outbound.header("authorization", format!("Bearer {}", upstream.api_key))
+        }
         LlmProtocol::Anthropic => outbound.header("x-api-key", &upstream.api_key),
     };
     let outbound = match outbound.body(body) {
@@ -208,9 +220,16 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
         !content_type.contains("event-stream"),
     );
     let headers = vec![
-        tiny_http::Header::from_bytes("Content-Type", content_type.as_bytes()).expect("valid header"),
+        tiny_http::Header::from_bytes("Content-Type", content_type.as_bytes())
+            .expect("valid header"),
     ];
-    let _ = request.respond(tiny_http::Response::new(status.into(), headers, reader, None, None));
+    let _ = request.respond(tiny_http::Response::new(
+        status.into(),
+        headers,
+        reader,
+        None,
+        None,
+    ));
 }
 
 /// Passes a response through while picking token usage out of it, adding it
@@ -241,7 +260,9 @@ impl TokenCounts {
                     if let Some(n) = v.as_u64() {
                         match key.as_str() {
                             "prompt_tokens" | "input_tokens" => self.input = self.input.max(n),
-                            "completion_tokens" | "output_tokens" => self.output = self.output.max(n),
+                            "completion_tokens" | "output_tokens" => {
+                                self.output = self.output.max(n)
+                            }
                             "cache_read_input_tokens" | "cache_creation_input_tokens" => {
                                 self.cache = self.cache.max(n)
                             }
@@ -346,7 +367,8 @@ mod tests {
 
     #[test]
     fn counts_openai_json_usage() {
-        let body = "{\n  \"usage\": {\n    \"prompt_tokens\": 90,\n    \"completion_tokens\": 20\n  }\n}";
+        let body =
+            "{\n  \"usage\": {\n    \"prompt_tokens\": 90,\n    \"completion_tokens\": 20\n  }\n}";
         let usage = usage();
         let mut tap = UsageTap::new(body.as_bytes(), Arc::clone(&usage), true);
         std::io::copy(&mut tap, &mut std::io::sink()).unwrap();
@@ -369,26 +391,62 @@ mod tests {
             max_requests: 10,
             max_failures: 1,
         };
-        let proxy = Proxy::start("127.0.0.1:0".parse().unwrap(), &secrets, LlmProtocol::Openai, &budget).unwrap();
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let proxy = Proxy::start(
+            "127.0.0.1:0".parse().unwrap(),
+            &secrets,
+            LlmProtocol::Openai,
+            &budget,
+        )
+        .unwrap();
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into();
         let url = |path: &str| format!("http://127.0.0.1:{}{path}", proxy.port);
-        let status = |r: Result<ureq::http::Response<ureq::Body>, ureq::Error>| r.unwrap().status().as_u16();
+        let status =
+            |r: Result<ureq::http::Response<ureq::Body>, ureq::Error>| r.unwrap().status().as_u16();
 
-        assert_eq!(status(agent.post(&url("/chat/completions")).send("{}")), 401);
         assert_eq!(
-            status(agent.post(&url("/chat/completions")).header("Authorization", "Bearer real-key").send("{}")),
+            status(agent.post(&url("/chat/completions")).send("{}")),
+            401
+        );
+        assert_eq!(
+            status(
+                agent
+                    .post(&url("/chat/completions"))
+                    .header("Authorization", "Bearer real-key")
+                    .send("{}")
+            ),
             401
         );
         let bearer = format!("Bearer {}", proxy.phantom_token);
-        assert_eq!(status(agent.get(&url("/admin")).header("Authorization", &bearer).call()), 403);
+        assert_eq!(
+            status(
+                agent
+                    .get(&url("/admin"))
+                    .header("Authorization", &bearer)
+                    .call()
+            ),
+            403
+        );
         // Allowed, but the upstream is unreachable.
         assert_eq!(
-            status(agent.post(&url("/chat/completions")).header("Authorization", &bearer).send("{}")),
+            status(
+                agent
+                    .post(&url("/chat/completions"))
+                    .header("Authorization", &bearer)
+                    .send("{}")
+            ),
             502
         );
         proxy.usage.tokens.store(10, Ordering::Relaxed);
         assert_eq!(
-            status(agent.post(&url("/chat/completions")).header("Authorization", &bearer).send("{}")),
+            status(
+                agent
+                    .post(&url("/chat/completions"))
+                    .header("Authorization", &bearer)
+                    .send("{}")
+            ),
             402
         );
     }

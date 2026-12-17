@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use serde::Deserialize;
 
-use super::{Context, Job, Profile, Subject, base_inputs, is_slug, msc_tier, read_agent_toml, staleness};
+use super::{
+    Context, Job, Profile, Subject, base_inputs, is_slug, msc_tier, read_agent_toml, staleness,
+};
 use crate::anchor::{self, TextAnchor};
 use crate::model::{Advice, Ambiguities, Ambiguity, AmbiguityCategory, Severity};
 use crate::msc;
@@ -81,7 +83,11 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     };
     let prompt = ctx.prompt(
         Profile::AmbiguityReview,
-        &[("number", &number.to_string()), ("title", &meta.title), ("previous", previous_text)],
+        &[
+            ("number", &number.to_string()),
+            ("title", &meta.title),
+            ("previous", previous_text),
+        ],
     );
     let mounts = [Mount {
         source: ctx.store.path(&ctx.config.spec.path),
@@ -101,23 +107,36 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         ambiguity,
     };
     ctx.store.write_toml(&path(number), &file)?;
-    ctx.store
-        .commit(&[&path(number)], &format!("msc/{number}: refresh ambiguity review"))?;
+    ctx.store.commit(
+        &[&path(number)],
+        &format!("msc/{number}: refresh ambiguity review"),
+    )?;
     Ok(())
 }
 
-fn validate(agent: &AgentAmbiguities, document: &str, text: &str) -> Result<Vec<Ambiguity>, Vec<String>> {
+fn validate(
+    agent: &AgentAmbiguities,
+    document: &str,
+    text: &str,
+) -> Result<Vec<Ambiguity>, Vec<String>> {
     let mut problems = Vec::new();
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for item in &agent.ambiguity {
         if !is_slug(&item.id) {
-            problems.push(format!("id {:?} must be a lowercase hyphenated slug", item.id));
+            problems.push(format!(
+                "id {:?} must be a lowercase hyphenated slug",
+                item.id
+            ));
         }
         if !seen.insert(&item.id) {
             problems.push(format!("id {:?} is used twice", item.id));
         }
-        for (field, value) in [("title", &item.title), ("description", &item.description), ("advice", &item.advice)] {
+        for (field, value) in [
+            ("title", &item.title),
+            ("description", &item.description),
+            ("advice", &item.advice),
+        ] {
             if value.trim().is_empty() {
                 problems.push(format!("{}: {field} is empty", item.id));
             }
@@ -143,7 +162,11 @@ fn validate(agent: &AgentAmbiguities, document: &str, text: &str) -> Result<Vec<
         });
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
-    if problems.is_empty() { Ok(out) } else { Err(problems) }
+    if problems.is_empty() {
+        Ok(out)
+    } else {
+        Err(problems)
+    }
 }
 
 /// Turns an agent's quote into an anchor; `""` means none.
@@ -207,7 +230,11 @@ mod tests {
     #[test]
     fn problems_are_reported_for_fixing() {
         let agent = AgentAmbiguities {
-            ambiguity: vec![item("Bad Id", "not in the text at all, really"), item("x", ""), item("x", "")],
+            ambiguity: vec![
+                item("Bad Id", "not in the text at all, really"),
+                item("x", ""),
+                item("x", ""),
+            ],
         };
         let problems = validate(&agent, "msc/1/text.md", TEXT).unwrap_err();
         assert_eq!(problems.len(), 3, "{problems:?}");

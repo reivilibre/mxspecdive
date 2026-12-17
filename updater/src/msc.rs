@@ -68,17 +68,26 @@ pub fn ingest(store: &mut Store, config: &Config, forges: &mut Forges) -> Result
     let entry = cursors.repository.entry(key).or_default();
     entry.issues_since = listing.cursor;
     // The ETag only describes a complete listing from this cursor.
-    entry.etag = if listing.incomplete { None } else { listing.etag };
+    entry.etag = if listing.incomplete {
+        None
+    } else {
+        listing.etag
+    };
     store.write_toml(CURSORS, &cursors)?;
     store.commit(&[CURSORS], "state: advance MSC cursor")?;
     Ok(())
 }
 
-fn ingest_one(store: &mut Store, config: &Config, forges: &mut Forges, issue: &Issue) -> Result<()> {
+fn ingest_one(
+    store: &mut Store,
+    config: &Config,
+    forges: &mut Forges,
+    issue: &Issue,
+) -> Result<()> {
     let checkout = store.path(&config.mscs.source.path);
     let pull_ref = format!("refs/remotes/pr/{}", issue.number);
-    let head_commit = git_ok(&checkout, &["rev-parse", "--verify", "-q", &pull_ref])
-        .map(|s| s.trim().to_owned());
+    let head_commit =
+        git_ok(&checkout, &["rev-parse", "--verify", "-q", &pull_ref]).map(|s| s.trim().to_owned());
     let base_ref = format!("refs/remotes/origin/{}", config.mscs.source.branch);
     let proposal_path = head_commit
         .as_ref()
@@ -144,12 +153,20 @@ fn ingest_one(store: &mut Store, config: &Config, forges: &mut Forges, issue: &I
         store.remove(&threads_path)?;
     }
 
-    store.commit(&[&dir(number)], &format!("msc/{number}: refresh metadata and text"))?;
+    store.commit(
+        &[&dir(number)],
+        &format!("msc/{number}: refresh metadata and text"),
+    )?;
     Ok(())
 }
 
 /// The proposal file a pull request adds or changes.
-fn find_proposal(checkout: &std::path::Path, base_ref: &str, pull_ref: &str, number: u64) -> Option<String> {
+fn find_proposal(
+    checkout: &std::path::Path,
+    base_ref: &str,
+    pull_ref: &str,
+    number: u64,
+) -> Option<String> {
     let merge_base = git_ok(checkout, &["merge-base", base_ref, pull_ref])?;
     let changed = git(
         checkout,
@@ -192,7 +209,12 @@ fn leading_number(text: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-fn thread(checkout: &std::path::Path, meta: &MscMeta, text: Option<&str>, thread: &ReviewThread) -> Thread {
+fn thread(
+    checkout: &std::path::Path,
+    meta: &MscMeta,
+    text: Option<&str>,
+    thread: &ReviewThread,
+) -> Thread {
     Thread {
         id: thread.id.clone(),
         url: thread.url.clone(),
@@ -218,7 +240,10 @@ fn thread_anchor(
     let document = text_path(meta.number);
     if let Some(line) = thread.line {
         let (start, end) = line_range(text, line)?;
-        return Some(with_heading(text, anchor::quote(&document, text, start, end)));
+        return Some(with_heading(
+            text,
+            anchor::quote(&document, text, start, end),
+        ));
     }
     // Outdated: quote the line as it was, then find it in today's text.
     let original = show_file(checkout, thread.original_commit.as_deref()?, &thread.path)?;

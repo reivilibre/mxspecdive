@@ -28,10 +28,20 @@ pub const INDEX: &str = "sources.toml";
 fn write_index(store: &mut Store, config: &Config) -> Result<()> {
     let mut entries = vec![
         ("matrix-spec", "Matrix specification", "spec", &config.spec),
-        ("matrix-spec-proposals", "Matrix spec proposals", "proposals", &config.mscs.source),
+        (
+            "matrix-spec-proposals",
+            "Matrix spec proposals",
+            "proposals",
+            &config.mscs.source,
+        ),
     ];
     for implementation in &config.implementations {
-        entries.push((&implementation.id, &implementation.name, &implementation.kind, &implementation.source));
+        entries.push((
+            &implementation.id,
+            &implementation.name,
+            &implementation.kind,
+            &implementation.source,
+        ));
     }
     let mut index = SourceIndex { source: Vec::new() };
     for (id, name, kind, source) in entries {
@@ -56,12 +66,23 @@ pub fn bump(store: &mut Store, name: &str, source: &SourceRepo) -> Result<()> {
     let root = store.root().to_owned();
     let registered = git_ok(
         &root,
-        &["config", "-f", ".gitmodules", &format!("submodule.{}.path", source.path)],
+        &[
+            "config",
+            "-f",
+            ".gitmodules",
+            &format!("submodule.{}.path", source.path),
+        ],
     )
     .is_some();
     if registered {
-        git(&root, &["submodule", "update", "--init", "--", &source.path])?;
-        git(&root, &["submodule", "update", "--remote", "--", &source.path])?;
+        git(
+            &root,
+            &["submodule", "update", "--init", "--", &source.path],
+        )?;
+        git(
+            &root,
+            &["submodule", "update", "--remote", "--", &source.path],
+        )?;
     } else {
         log::info!("adding submodule {} at {}", source.repo.slug, source.path);
         git(
@@ -90,7 +111,10 @@ pub fn bump(store: &mut Store, name: &str, source: &SourceRepo) -> Result<()> {
 /// touching the API rate limit.
 fn fetch_pull_requests(store: &Store, source: &SourceRepo, forges: &mut Forges) -> Result<()> {
     let refspec = forges.for_repo(&source.repo).pull_request_refspec();
-    git(&store.path(&source.path), &["fetch", "-q", "origin", refspec])?;
+    git(
+        &store.path(&source.path),
+        &["fetch", "-q", "origin", refspec],
+    )?;
     Ok(())
 }
 
@@ -101,7 +125,10 @@ pub fn describe(store: &Store, source: &SourceRepo, commit: &str) -> Option<Stri
 
 /// The git directory of a submodule (under the data repo's `.git/modules`).
 pub fn git_dir(store: &Store, source: &SourceRepo) -> Result<std::path::PathBuf> {
-    Ok(git(&store.path(&source.path), &["rev-parse", "--absolute-git-dir"])?
-        .trim()
-        .into())
+    Ok(git(
+        &store.path(&source.path),
+        &["rev-parse", "--absolute-git-dir"],
+    )?
+    .trim()
+    .into())
 }

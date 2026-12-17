@@ -11,11 +11,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::Result;
 use serde::Deserialize;
 
-use super::{Context, Job, Profile, Subject, base_inputs, is_slug, msc_tier, read_agent_toml, staleness};
+use super::{
+    Context, Job, Profile, Subject, base_inputs, is_slug, msc_tier, read_agent_toml, staleness,
+};
 use crate::anchor::Anchor;
 use crate::config::Implementation;
 use crate::git::{git_ok, head_commit};
-use crate::model::{CodeReference, Divergence, ImplementationVersion, Severity, Support, SupportStatus};
+use crate::model::{
+    CodeReference, Divergence, ImplementationVersion, Severity, Support, SupportStatus,
+};
 use crate::msc;
 use crate::overlay::overlay_path;
 use crate::playpen::Mount;
@@ -61,7 +65,16 @@ struct AgentDivergence {
 fn mentioned_mscs(checkout: &std::path::Path, commit: &str) -> BTreeSet<u32> {
     let Some(output) = git_ok(
         checkout,
-        &["grep", "-I", "-i", "-o", "-h", "-E", "msc[-_ ]?[0-9]{3,5}", commit],
+        &[
+            "grep",
+            "-I",
+            "-i",
+            "-o",
+            "-h",
+            "-E",
+            "msc[-_ ]?[0-9]{3,5}",
+            commit,
+        ],
     ) else {
         return BTreeSet::new();
     };
@@ -80,7 +93,10 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
     for implementation in &ctx.config.implementations {
         let checkout = ctx.store.path(&implementation.source.path);
         let Ok(commit) = head_commit(&checkout) else {
-            log::warn!("{} is not checked out; skipping its audits", implementation.id);
+            log::warn!(
+                "{} is not checked out; skipping its audits",
+                implementation.id
+            );
             continue;
         };
         let mentioned = mentioned_mscs(&checkout, &commit);
@@ -97,7 +113,9 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
             if let Some(overlay) = ctx.store.read_text(&overlay_path(meta.number))? {
                 inputs.insert("overlay".into(), crate::hashing::hash_str(&overlay));
             }
-            let previous: Option<Support> = ctx.store.read_toml(&support_path(meta.number, &implementation.id))?;
+            let previous: Option<Support> = ctx
+                .store
+                .read_toml(&support_path(meta.number, &implementation.id))?;
             let stale = staleness(
                 previous.as_ref().and_then(|s| s.provenance.as_ref()),
                 &inputs,
@@ -137,7 +155,9 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     }
 
     // Earlier findings, for the agent to update.
-    let previous_support: Option<Support> = ctx.store.read_toml(&support_path(number, implementation_id))?;
+    let previous_support: Option<Support> = ctx
+        .store
+        .read_toml(&support_path(number, implementation_id))?;
     let mut previous_divergences = BTreeMap::new();
     for id in previous_support.iter().flat_map(|s| &s.divergences) {
         if let Some(divergence) = ctx
@@ -277,9 +297,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         evidence,
         divergences: ids.into_iter().collect(),
     };
-    ctx.store.write_toml(&support_path(number, implementation_id), &support)?;
+    ctx.store
+        .write_toml(&support_path(number, implementation_id), &support)?;
     ctx.store.commit(
-        &[&support_path(number, implementation_id), &format!("divergence/{implementation_id}")],
+        &[
+            &support_path(number, implementation_id),
+            &format!("divergence/{implementation_id}"),
+        ],
         &format!("msc/{number}: audit {implementation_id} support"),
     )?;
     Ok(())

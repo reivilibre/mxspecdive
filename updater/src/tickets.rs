@@ -64,7 +64,13 @@ fn ingest_repo(
     for issue in listing.issues.iter().filter(|i| !i.is_pull_request) {
         let rel = path(repo, issue.number);
         let previous: Option<Ticket> = store.read_toml(&rel)?;
-        let ticket = ticket(repo, issue, vocabulary, config.tickets.max_body_chars, previous);
+        let ticket = ticket(
+            repo,
+            issue,
+            vocabulary,
+            config.tickets.max_body_chars,
+            previous,
+        );
         if store.write_toml(&rel, &ticket)? {
             changed += 1;
         }
@@ -72,7 +78,11 @@ fn ingest_repo(
 
     let entry = cursors.repository.entry(key).or_default();
     entry.issues_since = listing.cursor;
-    entry.etag = if listing.incomplete { None } else { listing.etag };
+    entry.etag = if listing.incomplete {
+        None
+    } else {
+        listing.etag
+    };
     store.write_toml(CURSORS, &cursors)?;
     // One commit for the batch: tickets are plain copies, not derived jobs.
     store.commit(

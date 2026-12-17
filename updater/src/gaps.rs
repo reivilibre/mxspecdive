@@ -27,17 +27,28 @@ pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result
     for meta in msc::included(store)? {
         let subject = msc::dir(meta.number);
         if meta.text_hash.is_none() {
-            gap(subject.clone(), "no-proposal-text", "no proposal file found in the pull request".into());
+            gap(
+                subject.clone(),
+                "no-proposal-text",
+                "no proposal file found in the pull request".into(),
+            );
             continue;
         }
         match store.read_toml::<Conversion>(&conversion_path(meta.number))? {
-            None => gap(subject.clone(), "not-converted", "no spec conversion yet".into()),
+            None => gap(
+                subject.clone(),
+                "not-converted",
+                "no spec conversion yet".into(),
+            ),
             Some(conversion) => {
                 if conversion.base_commit != spec_commit {
                     gap(
                         subject.clone(),
                         "conversion-outdated",
-                        format!("patch is against {} and needs redoing", &conversion.base_commit[..12]),
+                        format!(
+                            "patch is against {} and needs redoing",
+                            &conversion.base_commit[..12]
+                        ),
                     );
                 }
                 for note in conversion.notes {
@@ -46,7 +57,11 @@ pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result
             }
         }
         match store.read_toml::<Ambiguities>(&crate::jobs::ambiguity::path(meta.number))? {
-            None => gap(subject.clone(), "not-reviewed", "no ambiguity review yet".into()),
+            None => gap(
+                subject.clone(),
+                "not-reviewed",
+                "no ambiguity review yet".into(),
+            ),
             Some(review) => {
                 for ambiguity in review.ambiguity.iter().filter(|a| !a.resolved) {
                     gap(
@@ -61,7 +76,11 @@ pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result
 
     let failures: Failures = store.read_toml(FAILURES)?.unwrap_or_default();
     for (job, failure) in failures.job {
-        gap(job, "job-failing", format!("{} failure(s): {}", failure.count, failure.last_error));
+        gap(
+            job,
+            "job-failing",
+            format!("{} failure(s): {}", failure.count, failure.last_error),
+        );
     }
 
     for rel in anchored_files(store)? {
@@ -71,7 +90,11 @@ pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result
             false
         })?;
         if orphans > 0 {
-            gap(rel, "orphaned-anchors", format!("{orphans} anchor(s) no longer found in their text"));
+            gap(
+                rel,
+                "orphaned-anchors",
+                format!("{orphans} anchor(s) no longer found in their text"),
+            );
         }
     }
 

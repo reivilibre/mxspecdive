@@ -100,7 +100,9 @@ pub fn diff(base: &Spec, patched: &Spec) -> Vec<Change> {
     }
     for name in base.events.keys() {
         if !patched.events.contains_key(name) {
-            changes.push(Change::EventRemoved { event: name.clone() });
+            changes.push(Change::EventRemoved {
+                event: name.clone(),
+            });
         }
     }
 
@@ -128,13 +130,21 @@ pub fn diff(base: &Spec, patched: &Spec) -> Vec<Change> {
     }
 
     let empty = String::new();
-    let documents: std::collections::BTreeSet<&String> =
-        base.documents.keys().chain(patched.documents.keys()).collect();
+    let documents: std::collections::BTreeSet<&String> = base
+        .documents
+        .keys()
+        .chain(patched.documents.keys())
+        .collect();
     for path in documents {
         let old = base.documents.get(path).unwrap_or(&empty);
         let new = patched.documents.get(path).unwrap_or(&empty);
         if old != new {
-            diff_document(&format!("{SPEC_DOCUMENT_PREFIX}{path}"), old, new, &mut changes);
+            diff_document(
+                &format!("{SPEC_DOCUMENT_PREFIX}{path}"),
+                old,
+                new,
+                &mut changes,
+            );
         }
     }
     changes
@@ -196,13 +206,19 @@ fn diff_values(old: &Value, new: &Value, anchor: &SchemaAnchor, changes: &mut Ve
             }
         }
         (Value::Array(old_items), Value::Array(new_items))
-            if old_items.iter().chain(new_items).all(|v| parameter_key(v).is_some()) =>
+            if old_items
+                .iter()
+                .chain(new_items)
+                .all(|v| parameter_key(v).is_some()) =>
         {
             // Parameters: match by (in, name) rather than position. Removed
             // ones are pointed at by their index in the base.
             for (index, new_item) in new_items.iter().enumerate() {
                 let child = at(anchor, &index.to_string());
-                match old_items.iter().find(|o| parameter_key(o) == parameter_key(new_item)) {
+                match old_items
+                    .iter()
+                    .find(|o| parameter_key(o) == parameter_key(new_item))
+                {
                     Some(old_item) => diff_values(old_item, new_item, &child, changes),
                     None => changes.push(Change::SchemaAdded {
                         anchor: child,
@@ -211,7 +227,10 @@ fn diff_values(old: &Value, new: &Value, anchor: &SchemaAnchor, changes: &mut Ve
                 }
             }
             for (index, old_item) in old_items.iter().enumerate() {
-                if !new_items.iter().any(|n| parameter_key(n) == parameter_key(old_item)) {
+                if !new_items
+                    .iter()
+                    .any(|n| parameter_key(n) == parameter_key(old_item))
+                {
                     changes.push(Change::SchemaRemoved {
                         anchor: at(anchor, &index.to_string()),
                         old_json: to_json(old_item),
@@ -253,9 +272,7 @@ fn diff_document(document: &str, old: &str, new: &str, changes: &mut Vec<Change>
     let inserted = |old_index: usize, block: &Block| Change::TextInserted {
         document: document.to_owned(),
         heading: block.heading.clone(),
-        after: old_index
-            .checked_sub(1)
-            .map(|i| anchor_for(&old_blocks[i])),
+        after: old_index.checked_sub(1).map(|i| anchor_for(&old_blocks[i])),
         text: block.text(new).to_owned(),
     };
 
@@ -377,15 +394,47 @@ mod tests {
 
     #[test]
     fn identical_specs_have_no_changes() {
-        let a = spec(vec![operation("client-server", "getRoom", "/_matrix/client/v3/r", schema(255, false))], &[]);
-        let b = spec(vec![operation("client-server", "getRoom", "/_matrix/client/v3/r", schema(255, false))], &[]);
+        let a = spec(
+            vec![operation(
+                "client-server",
+                "getRoom",
+                "/_matrix/client/v3/r",
+                schema(255, false),
+            )],
+            &[],
+        );
+        let b = spec(
+            vec![operation(
+                "client-server",
+                "getRoom",
+                "/_matrix/client/v3/r",
+                schema(255, false),
+            )],
+            &[],
+        );
         assert_eq!(diff(&a, &b), []);
     }
 
     #[test]
     fn schema_changes_are_keyword_level() {
-        let a = spec(vec![operation("client-server", "getRoom", "/_matrix/client/v3/r", schema(255, false))], &[]);
-        let b = spec(vec![operation("client-server", "getRoom", "/_matrix/client/v3/r", schema(128, true))], &[]);
+        let a = spec(
+            vec![operation(
+                "client-server",
+                "getRoom",
+                "/_matrix/client/v3/r",
+                schema(255, false),
+            )],
+            &[],
+        );
+        let b = spec(
+            vec![operation(
+                "client-server",
+                "getRoom",
+                "/_matrix/client/v3/r",
+                schema(128, true),
+            )],
+            &[],
+        );
         let changes = diff(&a, &b);
         let anchor = |pointer: String| SchemaAnchor {
             api: Some("client-server".into()),
@@ -418,8 +467,24 @@ mod tests {
         new["parameters"][0]["schema"]["maximum"] = json!(100);
         old["parameters"][1]["description"] = json!("Limit.");
         new["parameters"][0]["description"] = json!("Limit.");
-        let a = spec(vec![operation("client-server", "getRoom", "/_matrix/client/v3/r", old)], &[]);
-        let b = spec(vec![operation("client-server", "getRoom", "/_matrix/client/v3/r", new)], &[]);
+        let a = spec(
+            vec![operation(
+                "client-server",
+                "getRoom",
+                "/_matrix/client/v3/r",
+                old,
+            )],
+            &[],
+        );
+        let b = spec(
+            vec![operation(
+                "client-server",
+                "getRoom",
+                "/_matrix/client/v3/r",
+                new,
+            )],
+            &[],
+        );
         let changes = diff(&a, &b);
         assert_eq!(changes.len(), 1, "{changes:#?}");
         let Change::SchemaAdded { anchor, new_json } = &changes[0] else {
@@ -431,12 +496,32 @@ mod tests {
 
     #[test]
     fn endpoints_added_and_removed() {
-        let a = spec(vec![operation("client-server", "old", "/_matrix/client/v3/old", json!({}))], &[]);
-        let b = spec(vec![operation("client-server", "new", "/_matrix/client/v1/new/{id}", json!({}))], &[]);
+        let a = spec(
+            vec![operation(
+                "client-server",
+                "old",
+                "/_matrix/client/v3/old",
+                json!({}),
+            )],
+            &[],
+        );
+        let b = spec(
+            vec![operation(
+                "client-server",
+                "new",
+                "/_matrix/client/v1/new/{id}",
+                json!({}),
+            )],
+            &[],
+        );
         let changes = diff(&a, &b);
-        assert!(matches!(&changes[0], Change::EndpointAdded { operation_id, route, .. }
-            if operation_id == "new" && route == "/api/client/v1/new/_id_"));
-        assert!(matches!(&changes[1], Change::EndpointRemoved { operation_id, .. } if operation_id == "old"));
+        assert!(
+            matches!(&changes[0], Change::EndpointAdded { operation_id, route, .. }
+            if operation_id == "new" && route == "/api/client/v1/new/_id_")
+        );
+        assert!(
+            matches!(&changes[1], Change::EndpointRemoved { operation_id, .. } if operation_id == "old")
+        );
     }
 
     #[test]
@@ -447,7 +532,13 @@ mod tests {
         let b = spec(vec![], &[("content/rooms.md", new)]);
         let changes = diff(&a, &b);
         assert_eq!(changes.len(), 3, "{changes:#?}");
-        let Change::TextInserted { document, heading, after, text } = &changes[0] else {
+        let Change::TextInserted {
+            document,
+            heading,
+            after,
+            text,
+        } = &changes[0]
+        else {
             panic!("{changes:?}")
         };
         assert_eq!(document, "spec:content/rooms.md");
@@ -456,7 +547,9 @@ mod tests {
         assert_eq!(text, "Inserted paragraph.");
         assert!(matches!(&changes[1], Change::TextChanged { anchor, text }
             if anchor.exact == "Change this." && text == "Change this, a bit."));
-        assert!(matches!(&changes[2], Change::TextRemoved { anchor } if anchor.exact == "Remove this."));
+        assert!(
+            matches!(&changes[2], Change::TextRemoved { anchor } if anchor.exact == "Remove this.")
+        );
     }
 
     #[test]
@@ -467,9 +560,14 @@ mod tests {
         }
         let a = spec(vec![], &[("content/rooms.md", "A.\n")]);
         let b = spec(vec![], &[("content/rooms.md", "A.\n\nB.\n")]);
-        let file = File { change: diff(&a, &b) };
+        let file = File {
+            change: diff(&a, &b),
+        };
         let text = crate::store::to_toml(&file).unwrap();
-        assert!(text.contains("[[change]]\nchange = \"text-inserted\""), "{text}");
+        assert!(
+            text.contains("[[change]]\nchange = \"text-inserted\""),
+            "{text}"
+        );
         let back: File = toml::from_str(&text).unwrap();
         assert_eq!(back.change, file.change);
     }

@@ -97,9 +97,15 @@ impl Job {
         match &self.subject {
             Subject::Msc(meta) => format!("msc/{}: {}", meta.number, self.profile.name()),
             Subject::MscImplementation(meta, implementation) => {
-                format!("msc/{}: {implementation} {}", meta.number, self.profile.name())
+                format!(
+                    "msc/{}: {implementation} {}",
+                    meta.number,
+                    self.profile.name()
+                )
             }
-            Subject::Ticket(rel) => format!("{}: {}", rel.trim_end_matches(".toml"), self.profile.name()),
+            Subject::Ticket(rel) => {
+                format!("{}: {}", rel.trim_end_matches(".toml"), self.profile.name())
+            }
             Subject::Document(document, _) => format!("{document}: {}", self.profile.name()),
         }
     }
@@ -140,7 +146,8 @@ pub fn staleness(
     };
     let differs = |key: &String| previous.inputs.get(key) != inputs.get(key);
     let keys = inputs.keys().chain(previous.inputs.keys());
-    let (soft_keys, hard_keys): (Vec<&String>, Vec<&String>) = keys.partition(|k| soft.contains(&k.as_str()));
+    let (soft_keys, hard_keys): (Vec<&String>, Vec<&String>) =
+        keys.partition(|k| soft.contains(&k.as_str()));
     if hard_keys.into_iter().any(differs) {
         return Some(false);
     }
@@ -154,7 +161,11 @@ pub fn staleness(
 
 /// Priority tier for an MSC: final comment period, then open, then the rest.
 pub fn msc_tier(config: &Config, meta: &MscMeta) -> u8 {
-    if meta.labels.iter().any(|l| config.mscs.fcp_labels.contains(l)) {
+    if meta
+        .labels
+        .iter()
+        .any(|l| config.mscs.fcp_labels.contains(l))
+    {
         0
     } else if meta.state == PullState::Open {
         1
@@ -218,16 +229,24 @@ impl Context<'_> {
         mut validate: impl FnMut() -> Result<T, Vec<String>>,
     ) -> Result<T> {
         let key = job.key();
-        let outcome = self.playpen.run_agent(&key, workspace, mounts, prompt, false)?;
+        let outcome = self
+            .playpen
+            .run_agent(&key, workspace, mounts, prompt, false)?;
         if !outcome.success {
-            bail!("agent failed: {}", crate::http::truncate(&outcome.result, 2000));
+            bail!(
+                "agent failed: {}",
+                crate::http::truncate(&outcome.result, 2000)
+            );
         }
         let mut attempt = 0;
         loop {
             match validate() {
                 Ok(value) => return Ok(value),
                 Err(problems) if attempt >= self.config.playpen.max_fix_attempts => {
-                    bail!("output still invalid after {attempt} fix-up(s):\n- {}", problems.join("\n- "));
+                    bail!(
+                        "output still invalid after {attempt} fix-up(s):\n- {}",
+                        problems.join("\n- ")
+                    );
                 }
                 Err(problems) => {
                     attempt += 1;
@@ -237,9 +256,14 @@ impl Context<'_> {
                          then finish:\n\n- {}\n",
                         problems.join("\n- ")
                     );
-                    let outcome = self.playpen.run_agent(&key, workspace, mounts, &fix, true)?;
+                    let outcome = self
+                        .playpen
+                        .run_agent(&key, workspace, mounts, &fix, true)?;
                     if !outcome.success {
-                        bail!("agent failed during fix-up: {}", crate::http::truncate(&outcome.result, 2000));
+                        bail!(
+                            "agent failed during fix-up: {}",
+                            crate::http::truncate(&outcome.result, 2000)
+                        );
                     }
                 }
             }
@@ -255,7 +279,8 @@ pub fn read_agent_toml<T: DeserializeOwned>(path: &Path) -> Result<T, Vec<String
         crate::playpen::WORKSPACE,
         path.file_name().unwrap_or_default().to_string_lossy()
     );
-    let text = std::fs::read_to_string(path).map_err(|e| vec![format!("could not read {shown}: {e}")])?;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| vec![format!("could not read {shown}: {e}")])?;
     toml::from_str(&text).map_err(|e| vec![format!("{shown} is not valid: {e}")])
 }
 
@@ -263,7 +288,9 @@ pub fn read_agent_toml<T: DeserializeOwned>(path: &Path) -> Result<T, Vec<String
 pub fn is_slug(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 80
-        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// Every stale job, most urgent first.
@@ -330,7 +357,8 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
             Ok(()) => {
                 if failures.job.remove(&key).is_some() {
                     ctx.store.write_toml(FAILURES, &failures)?;
-                    ctx.store.commit(&[FAILURES], &format!("state: clear failures of {key}"))?;
+                    ctx.store
+                        .commit(&[FAILURES], &format!("state: clear failures of {key}"))?;
                 }
             }
             Err(e) => {
@@ -347,14 +375,18 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
                 failure.count += 1;
                 failure.last_error = crate::http::truncate(&format!("{e:#}"), 1000);
                 ctx.store.write_toml(FAILURES, &failures)?;
-                ctx.store.commit(&[FAILURES], &format!("state: record failure of {key}"))?;
+                ctx.store
+                    .commit(&[FAILURES], &format!("state: record failure of {key}"))?;
                 if usage.exhausted() {
                     break;
                 }
             }
         }
     }
-    log::info!("ran {done} job(s); {} left for next time", jobs.len().saturating_sub(done as usize));
+    log::info!(
+        "ran {done} job(s); {} left for next time",
+        jobs.len().saturating_sub(done as usize)
+    );
     Ok(())
 }
 
@@ -372,14 +404,20 @@ mod tests {
     fn provenance(inputs: &[(&str, &str)], generated_at: &str) -> Provenance {
         Provenance {
             profile: "p".into(),
-            inputs: inputs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            inputs: inputs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             model: None,
             generated_at: generated_at.into(),
         }
     }
 
     fn inputs(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     #[test]
@@ -387,14 +425,30 @@ mod tests {
         let now = now_rfc3339();
         let current = inputs(&[("text", "a"), ("code", "1")]);
         assert_eq!(staleness(None, &current, &[], 30), Some(true));
-        assert_eq!(staleness(Some(&provenance(&[("text", "a"), ("code", "1")], &now)), &current, &[], 30), None);
         assert_eq!(
-            staleness(Some(&provenance(&[("text", "b"), ("code", "1")], &now)), &current, &[], 30),
+            staleness(
+                Some(&provenance(&[("text", "a"), ("code", "1")], &now)),
+                &current,
+                &[],
+                30
+            ),
+            None
+        );
+        assert_eq!(
+            staleness(
+                Some(&provenance(&[("text", "b"), ("code", "1")], &now)),
+                &current,
+                &[],
+                30
+            ),
             Some(false)
         );
         // Soft inputs wait for the refresh interval.
         let changed_code = provenance(&[("text", "a"), ("code", "0")], &now);
-        assert_eq!(staleness(Some(&changed_code), &current, &["code"], 30), None);
+        assert_eq!(
+            staleness(Some(&changed_code), &current, &["code"], 30),
+            None
+        );
         let old = provenance(&[("text", "a"), ("code", "0")], "2020-01-01T00:00:00Z");
         assert_eq!(staleness(Some(&old), &current, &["code"], 30), Some(false));
         // A new input counts as a change.

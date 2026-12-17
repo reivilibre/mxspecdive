@@ -121,7 +121,10 @@ mod tests {
         assert_eq!(canonical_route(&path), "/api/client/unversioned/versions");
         let path = classify("/.well-known/matrix/client");
         assert_eq!(path.section, "well-known");
-        assert_eq!(canonical_route(&path), "/api/well-known/unversioned/matrix/client");
+        assert_eq!(
+            canonical_route(&path),
+            "/api/well-known/unversioned/matrix/client"
+        );
     }
 
     #[test]

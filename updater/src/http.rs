@@ -111,7 +111,12 @@ impl Http {
         unreachable!("the last attempt always returns")
     }
 
-    pub fn post_json(&mut self, url: &str, headers: &[(&str, String)], body: &Value) -> Result<Value> {
+    pub fn post_json(
+        &mut self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &Value,
+    ) -> Result<Value> {
         for attempt in 0..=RETRIES {
             self.pause();
             let mut request = self.agent.post(url);
@@ -140,8 +145,14 @@ impl Http {
     }
 
     /// Handles rate limiting and transient errors. Returns whether to retry.
-    fn should_retry(&self, status: u16, headers: &ureq::http::HeaderMap, attempt: u32) -> Result<bool> {
-        let remaining = header(headers, "x-ratelimit-remaining").and_then(|v| v.parse::<u64>().ok());
+    fn should_retry(
+        &self,
+        status: u16,
+        headers: &ureq::http::HeaderMap,
+        attempt: u32,
+    ) -> Result<bool> {
+        let remaining =
+            header(headers, "x-ratelimit-remaining").and_then(|v| v.parse::<u64>().ok());
         let limited = status == 429 || (status == 403 && remaining == Some(0));
         if limited {
             if attempt == RETRIES {
@@ -196,7 +207,12 @@ fn next_link(link: &str) -> Option<String> {
         params
             .split(';')
             .any(|p| p.trim() == "rel=\"next\"")
-            .then(|| url.trim().trim_start_matches('<').trim_end_matches('>').to_owned())
+            .then(|| {
+                url.trim()
+                    .trim_start_matches('<')
+                    .trim_end_matches('>')
+                    .to_owned()
+            })
     })
 }
 
@@ -219,7 +235,10 @@ mod tests {
     #[test]
     fn parses_next_link() {
         let link = r#"<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=9>; rel="last""#;
-        assert_eq!(next_link(link).as_deref(), Some("https://api.github.com/x?page=2"));
+        assert_eq!(
+            next_link(link).as_deref(),
+            Some("https://api.github.com/x?page=2")
+        );
         assert_eq!(next_link(r#"<https://a/?page=1>; rel="prev""#), None);
     }
 

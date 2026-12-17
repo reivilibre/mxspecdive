@@ -58,7 +58,9 @@ impl Resolver {
                         .load(&target_file)?
                         .pointer(&pointer)
                         .cloned()
-                        .with_context(|| format!("dangling $ref {reference} in {}", rel.display()))?;
+                        .with_context(|| {
+                            format!("dangling $ref {reference} in {}", rel.display())
+                        })?;
                     stack.push(key);
                     let resolved = self.resolve_inner(&target_file, &target, stack);
                     stack.pop();
@@ -69,7 +71,8 @@ impl Resolver {
                     {
                         for (k, v) in object {
                             if k != "$ref" {
-                                resolved_object.insert(k.clone(), self.resolve_inner(rel, v, stack)?);
+                                resolved_object
+                                    .insert(k.clone(), self.resolve_inner(rel, v, stack)?);
                             }
                         }
                     }
@@ -143,7 +146,9 @@ fn yaml_to_json(yaml: serde_yaml::Value) -> Result<Value> {
             }
         }
         Y::String(s) => Value::String(s),
-        Y::Sequence(items) => Value::Array(items.into_iter().map(yaml_to_json).collect::<Result<_>>()?),
+        Y::Sequence(items) => {
+            Value::Array(items.into_iter().map(yaml_to_json).collect::<Result<_>>()?)
+        }
         Y::Mapping(mapping) => {
             let mut out = Map::new();
             for (k, v) in mapping {
@@ -185,8 +190,14 @@ mod tests {
         let file = Path::new("api/op.yaml");
         let raw = resolver.load(file).unwrap().clone();
         let resolved = resolver.resolve(file, &raw).unwrap();
-        assert_eq!(resolved.pointer("/schema/properties/child/maxLength"), Some(&Value::from(255)));
-        assert_eq!(resolved.pointer("/schema/description"), Some(&Value::from("Overridden")));
+        assert_eq!(
+            resolved.pointer("/schema/properties/child/maxLength"),
+            Some(&Value::from(255))
+        );
+        assert_eq!(
+            resolved.pointer("/schema/description"),
+            Some(&Value::from("Overridden"))
+        );
         assert_eq!(resolved.pointer("/loop/$ref"), Some(&Value::from("#/loop")));
         assert_eq!(resolved.pointer("/200"), Some(&Value::from("numeric key")));
     }

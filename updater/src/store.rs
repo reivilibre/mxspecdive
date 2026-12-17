@@ -119,7 +119,9 @@ impl Store {
         let mut add = vec!["add", "-A", "--"];
         for path in paths {
             if self.path(path).exists()
-                || !git(&self.root, &["ls-files", "--", path])?.trim().is_empty()
+                || !git(&self.root, &["ls-files", "--", path])?
+                    .trim()
+                    .is_empty()
             {
                 add.push(path);
             }
@@ -189,7 +191,10 @@ mod tests {
         assert!(store.commit(&["x"], "first").unwrap());
         assert!(!store.write_toml("x/y.toml", &value).unwrap());
         assert!(!store.commit(&["x"], "second").unwrap());
-        assert_eq!(store.read_text("x/y.toml").unwrap().unwrap(), "a = 1\nb = 2\n");
+        assert_eq!(
+            store.read_text("x/y.toml").unwrap().unwrap(),
+            "a = 1\nb = 2\n"
+        );
     }
 
     #[test]
