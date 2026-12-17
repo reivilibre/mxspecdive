@@ -1,0 +1,33 @@
+# The msd updater, built with cargo-chef so that dependencies are cached
+# separately from our own code. Build context: the repository root.
+
+FROM docker.io/library/rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS chef
+# renovate: datasource=crate depName=cargo-chef
+ARG CARGO_CHEF_VERSION=0.1.78
+RUN cargo install --locked cargo-chef --version "${CARGO_CHEF_VERSION}"
+WORKDIR /build
+
+FROM chef AS planner
+COPY Cargo.toml Cargo.lock ./
+COPY updater updater
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /build/recipe.json recipe.json
+RUN cargo chef cook --release --locked --recipe-path recipe.json
+COPY Cargo.toml Cargo.lock ./
+COPY updater updater
+RUN cargo build --release --locked --bin msd
+
+FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+# git and ssh for the data repo and sources; the docker and podman CLIs to
+# start playpens through a socket passed in from outside.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates git openssh-client docker-cli podman-remote \
+    && rm -rf /var/lib/apt/lists/* \
+    # Checkouts are made by other users (the runner, the playpen).
+    && git config --system --add safe.directory '*'
+COPY --from=builder /build/target/release/msd /usr/local/bin/msd
+COPY msd.toml /etc/msd/msd.toml
+ENV MSD_CONFIG=/etc/msd/msd.toml
+CMD ["msd", "run"]
