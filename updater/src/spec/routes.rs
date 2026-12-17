@@ -21,29 +21,83 @@ pub struct EndpointPath {
 
 /// Splits a full endpoint path into section, version and the rest.
 pub fn classify(full_path: &str) -> EndpointPath {
-    todo!()
+    let trimmed = full_path.trim_start_matches('/');
+    let (section, remainder) = if let Some(rest) = trimmed.strip_prefix("_matrix/") {
+        rest.split_once('/').unwrap_or((rest, ""))
+    } else if let Some(rest) = trimmed.strip_prefix(".well-known/") {
+        ("well-known", rest)
+    } else {
+        ("other", trimmed)
+    };
+    let (version, rest) = match remainder.split_once('/') {
+        Some((first, rest)) if is_version(first) => (Some(first.to_owned()), rest),
+        None if is_version(remainder) => (Some(remainder.to_owned()), ""),
+        _ => (None, remainder),
+    };
+    EndpointPath {
+        section: section.to_owned(),
+        version,
+        rest: rest.to_owned(),
+    }
+}
+
+fn is_version(component: &str) -> bool {
+    component == "unstable"
+        || component
+            .strip_prefix('v')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The canonical route, e.g. `/api/client/v3/rooms/_roomId_/join`.
 pub fn canonical_route(path: &EndpointPath) -> String {
-    todo!()
+    let version = path.version.as_deref().unwrap_or(UNVERSIONED);
+    let mut route = format!("/api/{}/{version}", path.section);
+    if !path.rest.is_empty() {
+        route.push('/');
+        route.push_str(&route_components(&path.rest));
+    }
+    route
 }
 
 /// The last non-variable component of the path, e.g. `join`.
 pub fn short_name(path: &EndpointPath) -> Option<String> {
-    todo!()
+    path.rest
+        .split('/')
+        .rev()
+        .find(|c| !c.is_empty() && !is_variable(c))
+        .map(str::to_owned)
+}
+
+fn is_variable(component: &str) -> bool {
+    component.starts_with('{') && component.ends_with('}')
 }
 
 /// Rewrites `{roomId}` components as `_roomId_`.
 pub fn route_components(rest: &str) -> String {
-    todo!()
+    rest.split('/')
+        .map(|c| {
+            if is_variable(c) {
+                format!("_{}_", &c[1..c.len() - 1])
+            } else {
+                c.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The unstable path an MSC would use for a proposed stable endpoint, e.g.
 /// `/_matrix/client/unstable/org.matrix.msc4186/sync` for
 /// `/_matrix/client/v5/sync`.
 pub fn unstable_alias(full_path: &str, msc: u32) -> Option<String> {
-    todo!()
+    let path = classify(full_path);
+    if !full_path.starts_with("/_matrix/") || path.version.is_none() {
+        return None;
+    }
+    Some(format!(
+        "/_matrix/{}/unstable/org.matrix.msc{msc}/{}",
+        path.section, path.rest
+    ))
 }
 
 #[cfg(test)]
