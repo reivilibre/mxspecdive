@@ -114,8 +114,19 @@ impl Store {
     /// Commits whatever changed under `paths` as one commit. Returns whether
     /// there was anything to commit.
     pub fn commit(&mut self, paths: &[&str], message: &str) -> Result<bool> {
+        // `git add` rejects paths that match nothing: skip those that neither
+        // exist nor are tracked.
         let mut add = vec!["add", "-A", "--"];
-        add.extend_from_slice(paths);
+        for path in paths {
+            if self.path(path).exists()
+                || !git(&self.root, &["ls-files", "--", path])?.trim().is_empty()
+            {
+                add.push(path);
+            }
+        }
+        if add.len() == 3 {
+            return Ok(false);
+        }
         git(&self.root, &add)?;
         if git(&self.root, &["diff", "--cached", "--name-only"])?
             .trim()
@@ -179,5 +190,15 @@ mod tests {
         assert!(!store.write_toml("x/y.toml", &value).unwrap());
         assert!(!store.commit(&["x"], "second").unwrap());
         assert_eq!(store.read_text("x/y.toml").unwrap().unwrap(), "a = 1\nb = 2\n");
+    }
+
+    #[test]
+    fn commit_tolerates_missing_paths() {
+        let (_dir, mut store) = temporary_repo();
+        store.write_text("a.txt", "a").unwrap();
+        assert!(store.commit(&["a.txt", "missing"], "add").unwrap());
+        store.remove("a.txt").unwrap();
+        assert!(store.commit(&["a.txt", "missing"], "remove").unwrap());
+        assert!(!store.commit(&["missing"], "nothing").unwrap());
     }
 }
