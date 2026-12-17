@@ -10,11 +10,12 @@ use crate::model::{Ambiguities, Conversion, Failures, Gap, Gaps};
 use crate::msc;
 use crate::overlay::conversion_path;
 use crate::reanchor::{anchored_files, for_each_anchor};
+use crate::spec::Spec;
 use crate::store::Store;
 
 pub const PATH: &str = "gaps.toml";
 
-pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result<()> {
+pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &str) -> Result<()> {
     let mut gaps = Vec::new();
     let mut gap = |subject: String, kind: &str, detail: String| {
         gaps.push(Gap {
@@ -71,6 +72,53 @@ pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result
                     );
                 }
             }
+        }
+    }
+
+    // The base spec: open ambiguities individually, coverage in aggregate.
+    let areas = crate::spec::areas::areas(spec);
+    let mut unreviewed = 0;
+    for area in &areas {
+        match store.read_toml::<Ambiguities>(&crate::jobs::spec_review::path(area))? {
+            None => unreviewed += 1,
+            Some(review) => {
+                for ambiguity in review.ambiguity.iter().filter(|a| !a.resolved) {
+                    gap(
+                        format!("spec-review/{}#{}", area.id, ambiguity.id),
+                        "open-ambiguity",
+                        ambiguity.title.clone(),
+                    );
+                }
+            }
+        }
+    }
+    if unreviewed > 0 {
+        gap(
+            "spec-review".into(),
+            "areas-not-reviewed",
+            format!(
+                "{unreviewed} of {} spec areas have no ambiguity review yet",
+                areas.len()
+            ),
+        );
+    }
+    for implementation in &config.implementations {
+        let audited = areas
+            .iter()
+            .filter(|a| {
+                store.exists(&crate::jobs::spec_audit::support_path(
+                    a,
+                    &implementation.id,
+                ))
+            })
+            .count();
+        let auditable = areas.iter().filter(|a| a.has_schemas()).count();
+        if audited < auditable {
+            gap(
+                format!("spec-review/*/support/{}", implementation.id),
+                "areas-not-audited",
+                format!("{audited} of up to {auditable} spec areas audited"),
+            );
         }
     }
 

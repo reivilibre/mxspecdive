@@ -133,8 +133,8 @@ fn main() -> Result<()> {
         }
         Command::Reanchor => reanchor::reanchor_all(&mut store, &config)?,
         Command::Gaps => {
-            let (_, commit) = load_spec(&store, &config)?;
-            gaps::refresh(&mut store, &config, &commit)?;
+            let (spec, commit) = load_spec(&store, &config)?;
+            gaps::refresh(&mut store, &config, &spec, &commit)?;
         }
         Command::Plan => {
             let (spec, commit) = load_spec(&store, &config)?;
@@ -178,7 +178,7 @@ fn main() -> Result<()> {
                 Ok(_) => run_jobs(&cli, &config, &mut store, &spec, commit.clone())?,
                 Err(e) => log::warn!("skipping LLM jobs: {e:#}"),
             }
-            gaps::refresh(&mut store, &config, &commit)?;
+            gaps::refresh(&mut store, &config, &spec, &commit)?;
         }
     }
     store.push()?;
