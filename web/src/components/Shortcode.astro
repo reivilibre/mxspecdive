@@ -1,0 +1,92 @@
+---
+// The spec's Hugo shortcodes, as links to this site's own pages.
+import { site } from "../data/site.ts";
+import type { Shortcode } from "../lib/hugo.ts";
+import EndpointLink from "./EndpointLink.astro";
+import VersionPill from "./VersionPill.astro";
+
+interface Props {
+  code: Shortcode;
+}
+
+const { code } = Astro.props;
+const s = site();
+
+const operations =
+  code.kind === "http-api"
+    ? [...s.endpointPages.values()]
+        .flatMap((p) => p.operations)
+        .filter((o) => o.entry?.file === `data/api/${code.api}/${code.file}.yaml`)
+    : [];
+const proposedOperations =
+  code.kind === "http-api"
+    ? [...s.data.mscs.values()].flatMap((m) =>
+        m.meta.included
+          ? (m.overlay?.change ?? []).flatMap((c) =>
+              c.change === "endpoint-added" && c.file === `data/api/${code.api}/${code.file}.yaml` ? [c] : [],
+            )
+          : [],
+      )
+    : [];
+const eventTypes =
+  code.kind === "event"
+    ? [code.event.split("$")[0]!]
+    : code.kind === "event-group"
+      ? [...s.eventPages.keys()].filter((t) => t.startsWith(`${code.group}.`))
+      : code.kind === "msgtypes"
+        ? ["m.room.message"]
+        : [];
+const included = code.kind === "include" ? s.documentAreas(code.document)[0] : undefined;
+---
+
+{code.kind === "added-in" && <VersionPill version={code.version} />}
+{code.kind === "changed-in" && <VersionPill version={code.version} changed />}
+{
+  code.kind === "http-api" && (
+    <ul class="plain endpoints">
+      {operations.map((o) => (
+        <li>
+          <EndpointLink operation={o} />
+        </li>
+      ))}
+      {proposedOperations.map((c) => {
+        const page = s.endpointPages.get(c.route);
+        const o = page?.operations.find((x) => x.operationId === c.operation_id);
+        return o && <li><EndpointLink operation={o} /></li>;
+      })}
+    </ul>
+  )
+}
+{
+  eventTypes.length > 0 && (
+    <ul class="plain">
+      {eventTypes.map((t) => (
+        <li>
+          <a href={s.eventHref(t)}>
+            <code>{t}</code>
+          </a>
+          {code.kind === "msgtypes" && " (and its message types)"}
+        </li>
+      ))}
+    </ul>
+  )
+}
+{
+  code.kind === "include" &&
+    (included ? (
+      <p>
+        See <a href={s.areaRoute(included)}>{included.title}</a>.
+      </p>
+    ) : (
+      <p>
+        <em>({code.title})</em>
+      </p>
+    ))
+}
+{
+  code.kind === "other" && (
+    <em class="lede">
+      ({code.args["alt"] ?? `${code.name} not shown here`})
+    </em>
+  )
+}

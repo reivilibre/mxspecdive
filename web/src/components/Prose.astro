@@ -1,0 +1,77 @@
+---
+// Markdown with things placed in it: markers for notes anchored to the
+// text, MSCs' proposed changes after the blocks they change, and the spec's
+// shortcodes as components.
+import { noteAnchor, type NumberedNote, type Proposed, type TextChange } from "../data/site.ts";
+import { placeMarkers, type Placement } from "../lib/anchors.ts";
+import { shortcodes, type Shortcode as Code } from "../lib/hugo.ts";
+import { renderMarkdown } from "../lib/markdown.ts";
+import { Tokens } from "../lib/tokens.ts";
+import NoteMarker from "./NoteMarker.astro";
+import Shortcode from "./Shortcode.astro";
+import TextProposal from "./TextProposal.astro";
+
+interface Props {
+  markdown: string;
+  /** The anchors' name for this document: `msc/4186/text.md`,
+   * `spec:content/rooms.md`. */
+  document?: string;
+  /** Bytes into the document that `markdown` starts at. */
+  offset?: number;
+  notes?: NumberedNote[];
+  changes?: Proposed<TextChange>[];
+  rewriteHref?: ((href: string) => string) | undefined;
+}
+
+const { markdown, document, offset = 0, notes = [], changes = [], rewriteHref } = Astro.props;
+
+type Item =
+  | { kind: "marker"; numbered: NumberedNote }
+  | { kind: "shortcode"; code: Code }
+  | { kind: "change"; proposed: Proposed<TextChange> };
+
+const tokens = new Tokens<Item>();
+const placements: Placement[] = [];
+for (const numbered of notes) {
+  const anchor = noteAnchor(numbered.note);
+  if (anchor?.kind === "text" && anchor.document === document && anchor.orphaned !== true) {
+    placements.push({ quote: anchor, token: tokens.token({ kind: "marker", numbered }) });
+  }
+}
+let leading = "";
+for (const proposed of changes) {
+  const { change } = proposed;
+  const quote = change.change === "text-inserted" ? change.after : change.anchor;
+  const token = tokens.token({ kind: "change", proposed });
+  if (quote === undefined) {
+    leading += `${token}\n\n`;
+  } else {
+    placements.push({ quote, token, block: true });
+  }
+}
+const placed = placeMarkers(markdown, placements, offset);
+// Changes whose text isn't here any more still show, at the top.
+for (const token of placed.unplaced) {
+  const item = tokens.items[Number(token.slice(1, -1))];
+  if (item?.kind === "change") {
+    leading += `${token}\n\n`;
+  }
+}
+const source = shortcodes(leading + placed.text, (code) => tokens.token({ kind: "shortcode", code }));
+const html = await renderMarkdown(source, rewriteHref === undefined ? {} : { rewriteHref });
+const segments = tokens.split(html);
+---
+
+{
+  segments.map((segment) =>
+    typeof segment === "string" ? (
+      <Fragment set:html={segment} />
+    ) : segment.kind === "marker" ? (
+      <NoteMarker numbered={segment.numbered} />
+    ) : segment.kind === "shortcode" ? (
+      <Shortcode code={segment.code} />
+    ) : (
+      <TextProposal proposed={segment.proposed} rewriteHref={rewriteHref} />
+    ),
+  )
+}
