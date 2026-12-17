@@ -16,6 +16,9 @@ export interface Placement {
   quote: Quote;
   /** Inserted as-is. */
   token: string;
+  /** Goes in a paragraph of its own after the block, rather than at its
+   * end. */
+  block?: boolean;
 }
 
 /** Characters in common at the end of `a` and `b`. */
@@ -127,21 +130,26 @@ export function placeMarkers(
 ): { text: string; unplaced: string[] } {
   const all = blocks(text);
   const unplaced: string[] = [];
-  const atBlock = new Map<Block, string[]>();
-  for (const { quote, token } of placements) {
+  const atBlock = new Map<Block, { inline: string[]; after: string[] }>();
+  for (const { quote, token, block: own } of placements) {
     const found = locate(text, quote, byteOffset);
     const block = found && all.find((b) => b.start <= found.start && found.start <= b.end);
     if (block === undefined) {
       unplaced.push(token);
       continue;
     }
-    atBlock.set(block, [...(atBlock.get(block) ?? []), token]);
+    const tokens = atBlock.get(block) ?? { inline: [], after: [] };
+    (own === true ? tokens.after : tokens.inline).push(token);
+    atBlock.set(block, tokens);
   }
   let out = text;
   const ordered = [...atBlock].sort(([a], [b]) => b.end - a.end);
-  for (const [block, tokens] of ordered) {
-    const markers = tokens.join("");
-    const insert = block.closed ? `\n\n${markers}` : ` ${markers}`;
+  for (const [block, { inline, after }] of ordered) {
+    const markers = inline.join("");
+    let insert = markers === "" ? "" : block.closed ? `\n\n${markers}` : ` ${markers}`;
+    for (const token of after) {
+      insert += `\n\n${token}`;
+    }
     out = out.slice(0, block.end) + insert + out.slice(block.end);
   }
   return { text: out, unplaced };
