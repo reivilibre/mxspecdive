@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { shortcodes, stripFrontMatter, type Shortcode } from "./hugo.ts";
+
+function run(text: string): { out: string; codes: Shortcode[] } {
+  const codes: Shortcode[] = [];
+  const out = shortcodes(text, (s) => {
+    codes.push(s);
+    return `<${codes.length - 1}>`;
+  });
+  return { out, codes };
+}
+
+test("strips front matter", () => {
+  assert.deepEqual(stripFrontMatter('---\ntitle: "Rooms"\ntype: docs\n---\n\nText.\n'), {
+    title: "Rooms",
+    body: "\nText.\n",
+  });
+  assert.deepEqual(stripFrontMatter("Text.\n"), { title: undefined, body: "Text.\n" });
+});
+
+test("turns boxes into blockquotes", () => {
+  const { out } = run("{{% boxes/note %}}\nFirst.\n\nSecond.\n{{% /boxes/note %}}\n");
+  assert.equal(out, "> **Note**\n>\n> First.\n>\n> Second.\n");
+});
+
+test("tokenises inline and block shortcodes", () => {
+  const { out, codes } = run(
+    '{{% added-in v="1.2" %}} The field.\n\n{{% http-api spec="client-server" api="rooms" %}}\n\n' +
+      '{{< changed-in v="1.4" >}}\n{{% event event="m.room.member" %}}\n{{% cs-module name="Receipts" filename="receipts" %}}\n',
+  );
+  assert.equal(out, "<0> The field.\n\n<1>\n\n<2>\n<3>\n<4>\n");
+  assert.deepEqual(codes, [
+    { kind: "added-in", version: "1.2" },
+    { kind: "http-api", api: "client-server", file: "rooms" },
+    { kind: "changed-in", version: "1.4" },
+    { kind: "event", event: "m.room.member" },
+    {
+      kind: "include",
+      document: "content/client-server-api/modules/receipts.md",
+      title: "Receipts",
+    },
+  ]);
+});
+
+test("keeps unknown shortcodes as placeholders", () => {
+  const { codes } = run('{{% diagram name="dag" alt="A DAG" %}}');
+  assert.deepEqual(codes, [{ kind: "other", name: "diagram", args: { name: "dag", alt: "A DAG" } }]);
+});
