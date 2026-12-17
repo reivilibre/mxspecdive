@@ -179,7 +179,14 @@ impl Config {
     pub fn load(path: &Path) -> Result<Config> {
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
+        let mut config: Config =
+            toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        // Per deployment: CI points this at the image it built for its own
+        // owner on GHCR.
+        if let Ok(image) = std::env::var("MSD_PLAYPEN_IMAGE") {
+            config.playpen.image = image;
+        }
+        Ok(config)
     }
 
     pub fn implementation(&self, id: &str) -> Option<&Implementation> {

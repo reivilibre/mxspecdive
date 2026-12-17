@@ -81,6 +81,7 @@ path = "sources/impl/element-x-ios"
 
 [playpen]
 engine = "docker"
+# Overridden by MSD_PLAYPEN_IMAGE (CI sets it to its own GHCR image).
 image = "ghcr.io/reivilibre/mxspecdive-playpen:main"
 network = "internal"
 network_name = "msd-playpen"
