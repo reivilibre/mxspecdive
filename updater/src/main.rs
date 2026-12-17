@@ -2,6 +2,7 @@
 //! derives structured data from them, and runs the (budgeted) LLM jobs that
 //! fill in what can't be derived deterministically.
 
+mod anchor;
 mod config;
 mod git;
 mod hashing;
