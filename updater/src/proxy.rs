@@ -452,4 +452,65 @@ mod tests {
             402
         );
     }
+
+    #[test]
+    fn sends_one_opencode_session_per_run() {
+        let upstream = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let upstream_port = upstream.server_addr().to_ip().unwrap().port();
+        let seen = std::thread::spawn(move || {
+            (0..2)
+                .map(|_| {
+                    let request = upstream.recv().unwrap();
+                    let sessions: Vec<String> = request
+                        .headers()
+                        .iter()
+                        .filter(|h| h.field.equiv("x-opencode-session"))
+                        .map(|h| h.value.as_str().to_owned())
+                        .collect();
+                    let _ = request.respond(tiny_http::Response::from_string("{}"));
+                    sessions
+                })
+                .collect::<Vec<_>>()
+        });
+
+        let secrets = LlmSecrets {
+            base_url: format!("http://127.0.0.1:{upstream_port}"),
+            api_key: "real-key".into(),
+            model: "m".into(),
+        };
+        let budget = Budget {
+            max_jobs: 1,
+            max_wall_minutes: 1,
+            max_tokens: 10,
+            max_requests: 10,
+            max_failures: 1,
+            max_spec_reviews: 1,
+            max_spec_audits: 1,
+        };
+        let proxy = Proxy::start(
+            "127.0.0.1:0".parse().unwrap(),
+            &secrets,
+            LlmProtocol::Openai,
+            &budget,
+        )
+        .unwrap();
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let url = format!("http://127.0.0.1:{}/chat/completions", proxy.port);
+        let bearer = format!("Bearer {}", proxy.phantom_token);
+        for session in [None, Some("chosen-by-the-agent")] {
+            let mut request = agent.post(&url).header("Authorization", &bearer);
+            if let Some(session) = session {
+                request = request.header("x-opencode-session", session);
+            }
+            assert_eq!(request.send("{}").unwrap().status().as_u16(), 200);
+        }
+
+        let seen = seen.join().unwrap();
+        assert_eq!(seen[0].len(), 1);
+        assert_ne!(seen[0][0], "chosen-by-the-agent");
+        assert_eq!(seen[1], seen[0]);
+    }
 }
