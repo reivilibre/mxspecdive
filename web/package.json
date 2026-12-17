@@ -29,6 +29,7 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@tsconfig/strictest": "2.0.9",
+    "@types/hast": "3.0.5",
     "@types/node": "24.19.5",
     "pagefind": "1.6.0",
     "typescript": "6.0.3"
