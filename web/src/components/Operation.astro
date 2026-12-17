@@ -1,0 +1,184 @@
+---
+// One endpoint (method and path): from the base spec or proposed by an MSC,
+// with everything MSCs propose for it and every note about it.
+import { escapePointer } from "../lib/schema.ts";
+import { numbered, site, type OperationView } from "../data/site.ts";
+import ChangeSummary from "./ChangeSummary.astro";
+import Markdown from "./Markdown.astro";
+import MscPill from "./MscPill.astro";
+import NoteList from "./NoteList.astro";
+import SchemaTable from "./SchemaTable.astro";
+import VersionPill from "./VersionPill.astro";
+
+interface Props {
+  view: OperationView;
+}
+
+const { view } = Astro.props;
+const s = site();
+const o = view.operation;
+const prefix = `${view.method.toLowerCase()}-${view.addedBy ?? "spec"}-`;
+const notes = numbered(view.notes, prefix);
+const rewriteHref = (href: string) => s.specHref(href, "");
+const id = `${view.method.toLowerCase()}${view.addedBy === undefined ? "" : `-msc${view.addedBy}`}`;
+// Changes to the operation itself (not to a parameter or schema).
+const topLevel = view.changes.filter((c) => !/^\/(parameters|requestBody|responses)\//.test(c.change.anchor.pointer));
+const parameterGroups = ["path", "query", "header"].map((where) => ({
+  where,
+  parameters: (o.parameters ?? []).map((p, i) => ({ p, i })).filter(({ p }) => p.in === where),
+}));
+const authenticated = (o.security ?? []).some((r) => Object.keys(r).length > 0);
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+---
+
+<article class:list={["operation", { proposed: view.addedBy !== undefined }]} id={id}>
+  <h2>
+    <span class="method">{view.method}</span> <code>{view.path}</code>
+  </h2>
+  <p class="pills">
+    {view.addedBy !== undefined && <MscPill number={view.addedBy} prefix="proposed by" />}
+    {view.removedBy.map((n) => <MscPill number={n} prefix="removed by" />)}
+    {(view.entry?.deprecated === true || o.deprecated === true) && <span class="pill deprecated">deprecated</span>}
+    {view.entry?.added_in !== undefined && <VersionPill version={view.entry.added_in} />}
+    {(view.entry?.changed_in ?? []).map((v) => <VersionPill version={v} changed />)}
+    {authenticated ? <span class="pill">requires authentication</span> : <span class="pill">no authentication</span>}
+    <span class="pill" title="API and operation ID">{view.api}/{view.operationId}</span>
+  </p>
+  {
+    topLevel.length > 0 && (
+      <ul class="plain change-list">
+        {topLevel.map((c) => (
+          <li>
+            <ChangeSummary proposed={c} />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  {o.summary && <p><strong>{o.summary}</strong></p>}
+  {o.description && <Markdown text={o.description} rewriteHref={rewriteHref} />}
+
+  {
+    parameterGroups.map(
+      ({ where, parameters }) =>
+        parameters.length > 0 && (
+          <section>
+            <h3>{where[0]!.toUpperCase() + where.slice(1)} parameters</h3>
+            <div class="table-scroll">
+              <table class="schema">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parameters.map(({ p, i }) => (
+                    <tr>
+                      <td>
+                        <code>{p.name}</code>
+                        {p.required === true && <span class="required" title="Required"> *</span>}
+                      </td>
+                      <td>
+                        <code>{p.schema?.type ?? ""}</code>
+                      </td>
+                      <td class="description">
+                        {p.description && <Markdown text={p.description} rewriteHref={rewriteHref} />}
+                        {view.changes
+                          .filter((c) => c.change.anchor.pointer.startsWith(`/parameters/${i}`))
+                          .map((c) => (
+                            <p>
+                              <ChangeSummary proposed={c} at={`/parameters/${i}`} />
+                            </p>
+                          ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ),
+    )
+  }
+
+  {
+    Object.entries(o.requestBody?.content ?? {}).map(([type, media]) => (
+      <section>
+        <h3>
+          Request body <span class="lede">({type})</span>
+        </h3>
+        {media.schema && (
+          <SchemaTable
+            schema={media.schema}
+            pointer={`/requestBody/content/${escapePointer(type)}/schema`}
+            changes={view.changes}
+            notes={notes}
+            rewriteHref={rewriteHref}
+          />
+        )}
+        {(media.example ?? media.schema?.example) !== undefined && (
+          <details>
+            <summary>Example</summary>
+            <pre><code>{json(media.example ?? media.schema?.example)}</code></pre>
+          </details>
+        )}
+      </section>
+    ))
+  }
+
+  {
+    Object.keys(o.responses ?? {}).length > 0 && (
+      <section>
+        <h3>Responses</h3>
+        {Object.entries(o.responses ?? {}).map(([status, response]) => (
+          <section>
+            <h4>
+              <code>{status}</code> {response.description && <span class="lede">{response.description.split("\n")[0]}</span>}
+            </h4>
+            {Object.entries(response.content ?? {}).map(([type, media]) => {
+              const example = media.example ?? Object.values(media.examples ?? {})[0]?.value;
+              return (
+                <>
+                  {media.schema && (
+                    <SchemaTable
+                      schema={media.schema}
+                      pointer={`/responses/${escapePointer(status)}/content/${escapePointer(type)}/schema`}
+                      changes={view.changes}
+                      notes={notes}
+                      rewriteHref={rewriteHref}
+                    />
+                  )}
+                  {example !== undefined && (
+                    <details>
+                      <summary>Example ({type})</summary>
+                      <pre><code>{json(example)}</code></pre>
+                    </details>
+                  )}
+                </>
+              );
+            })}
+          </section>
+        ))}
+      </section>
+    )
+  }
+
+  {
+    view.changes.length > 0 && (
+      <details>
+        <summary>All {view.changes.length} proposed change{view.changes.length === 1 ? "" : "s"}</summary>
+        <ul class="change-list">
+          {view.changes.map((c) => (
+            <li>
+              <code>{c.change.anchor.pointer || "/"}</code>: <ChangeSummary proposed={c} at={c.change.anchor.pointer} />
+            </li>
+          ))}
+        </ul>
+      </details>
+    )
+  }
+
+  <NoteList notes={notes} />
+</article>

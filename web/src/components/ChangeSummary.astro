@@ -1,0 +1,42 @@
+---
+// One proposed schema change, relative to the property it's shown on.
+import type { Proposed, SchemaChange } from "../data/site.ts";
+import MscPill from "./MscPill.astro";
+
+interface Props {
+  proposed: Proposed<SchemaChange>;
+  /** The pointer of the property it's shown on; the rest is spelled out. */
+  at?: string;
+}
+
+const { proposed, at = "" } = Astro.props;
+const { msc, change } = proposed;
+const pointer = change.anchor.pointer;
+const what = pointer.startsWith(at) ? pointer.slice(at.length).replace(/^\//, "") : pointer;
+const key = what.replace(/~1/g, "/").replace(/~0/g, "~");
+
+function compact(json: string): string {
+  const text = JSON.stringify(JSON.parse(json));
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}
+---
+
+<span class="proposed-change">
+  <MscPill number={msc} />{" "}
+  {
+    change.change === "schema-added" &&
+      (key === "" ? <>adds this</> : <>adds <code>{key}: {compact(change.new_json)}</code></>)
+  }
+  {
+    change.change === "schema-removed" &&
+      (key === "" ? <>removes this</> : <>removes <code>{key}</code></>)
+  }
+  {
+    change.change === "schema-changed" && (
+      <>
+        changes {key !== "" && <code>{key}</code>} from <code>{compact(change.old_json)}</code> to{" "}
+        <code>{compact(change.new_json)}</code>
+      </>
+    )
+  }
+</span>
