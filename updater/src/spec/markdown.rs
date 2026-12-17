@@ -136,7 +136,7 @@ fn fence_marker(line: &str) -> Option<&'static str> {
     }
 }
 
-fn heading_level(line: &str) -> Option<usize> {
+pub fn heading_level(line: &str) -> Option<usize> {
     let level = line.bytes().take_while(|&b| b == b'#').count();
     ((1..=6).contains(&level) && line[level..].starts_with(' ')).then_some(level)
 }
