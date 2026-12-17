@@ -1,0 +1,110 @@
+---
+// Every endpoint route: canonical pages, and the disambiguation pages for
+// every abbreviation, which list what they could mean and never redirect.
+import type { GetStaticPaths } from "astro";
+
+import EndpointLink from "../../components/EndpointLink.astro";
+import MscPill from "../../components/MscPill.astro";
+import Operation from "../../components/Operation.astro";
+import { site, type EndpointPage } from "../../data/site.ts";
+import Base from "../../layouts/Base.astro";
+
+export const getStaticPaths = (() => {
+  const s = site();
+  return [
+    ...[...s.endpointPages.values()].map((page) => ({
+      params: { route: page.route.replace(/^\/api\//, "") },
+      props: { page, choices: undefined },
+    })),
+    ...[...s.disambiguation].map(([route, choices]) => ({
+      params: { route: route.replace(/^\/api\//, "") },
+      props: { page: undefined, choices },
+    })),
+  ];
+}) satisfies GetStaticPaths;
+
+interface Props {
+  page: EndpointPage | undefined;
+  choices: EndpointPage[] | undefined;
+}
+
+const { page, choices } = Astro.props;
+const s = site();
+const asked = `/${Astro.params.route}`;
+---
+
+{
+  page !== undefined && (
+    <Base title={page.path} description={page.operations[0]?.operation.summary}>
+      <h1>
+        <code>{page.path}</code>
+      </h1>
+      <p class="lede">
+        {page.operations.map((o) => o.method).join(", ")} · {page.section} API
+        {page.version && <> · {page.version}</>}
+      </p>
+      {page.aliases.length > 0 && (
+        <p>
+          Also at{" "}
+          {page.aliases.map((a) => (
+            <>
+              <code>{a.path}</code> <MscPill number={a.msc} />{" "}
+            </>
+          ))}
+          until the MSC is accepted.
+        </p>
+      )}
+      {page.areas.length > 0 && (
+        <p>
+          In the spec:{" "}
+          {page.areas.map((a, i) => (
+            <>
+              {i > 0 && ", "}
+              <a href={s.areaRoute(a)}>{a.title}</a>
+            </>
+          ))}
+        </p>
+      )}
+      {page.operations.length > 1 && (
+        <nav aria-label="Methods">
+          <ul class="plain">
+            {page.operations.map((o) => (
+              <li>
+                <a href={`#${o.method.toLowerCase()}${o.addedBy === undefined ? "" : `-msc${o.addedBy}`}`}>
+                  <span class="method">{o.method}</span>
+                </a>
+                {o.addedBy !== undefined && <MscPill number={o.addedBy} />}
+                {(o.entry?.summary ?? o.operation.summary) && <span class="lede"> — {o.entry?.summary ?? o.operation.summary}</span>}
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {page.operations.map((view) => (
+        <Operation view={view} />
+      ))}
+    </Base>
+  )
+}
+{
+  choices !== undefined && (
+    <Base title={`/api${asked}`} indexed={false}>
+      <h1>
+        Which <code>{asked}</code>?
+      </h1>
+      <p class="lede">
+        This short form could mean any of these endpoints. Link to the endpoint itself: short forms may
+        come to mean more endpoints as the spec grows.
+      </p>
+      <ul class="plain">
+        {choices.flatMap((c) =>
+          c.operations.map((o) => (
+            <li>
+              <EndpointLink operation={o} />
+            </li>
+          )),
+        )}
+      </ul>
+    </Base>
+  )
+}
