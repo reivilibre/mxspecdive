@@ -60,7 +60,11 @@ pub fn export_spec(store: &mut Store, spec: &Spec, commit: &str) -> Result<bool>
             .into_iter()
             .map(|a| AreaEntry {
                 dir: a.dir(),
-                endpoints: a.operations.iter().map(|(api, id)| format!("{api}/{id}")).collect(),
+                endpoints: a
+                    .operations
+                    .iter()
+                    .map(|(api, id)| format!("{api}/{id}"))
+                    .collect(),
                 id: a.id,
                 document: a.document,
                 heading: a.heading,

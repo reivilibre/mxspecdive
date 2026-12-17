@@ -72,7 +72,11 @@ fn document_key(document: &str) -> String {
         .trim_start_matches("content/")
         .trim_end_matches(".md")
         .trim_end_matches("/_index");
-    if key == "_index" { "index".to_owned() } else { key.to_owned() }
+    if key == "_index" {
+        "index".to_owned()
+    } else {
+        key.to_owned()
+    }
 }
 
 fn document_areas(spec: &Spec, document: &str, text: &str) -> Vec<Area> {
@@ -83,7 +87,12 @@ fn document_areas(spec: &Spec, document: &str, text: &str) -> Vec<Area> {
         .filter_map(|b| {
             let line = b.text(text).trim_start();
             let level = markdown::heading_level(line)?;
-            Some((b.start, level, markdown::heading_id(line), heading_title(line)))
+            Some((
+                b.start,
+                level,
+                markdown::heading_id(line),
+                heading_title(line),
+            ))
         })
         .collect();
 
@@ -202,9 +211,16 @@ fn owned_schemas(spec: &Spec, text: &str) -> (Vec<OperationKey>, Vec<String>) {
         let (name, arguments) = inner.split_once(' ').unwrap_or((inner, ""));
         match name {
             "http-api" => {
-                if let (Some(api), Some(file)) = (argument(arguments, "spec"), argument(arguments, "api")) {
+                if let (Some(api), Some(file)) =
+                    (argument(arguments, "spec"), argument(arguments, "api"))
+                {
                     let file = format!("{}/{api}/{file}.yaml", super::API_DIR);
-                    operations.extend(spec.operations.values().filter(|o| o.file == file).map(|o| o.key()));
+                    operations.extend(
+                        spec.operations
+                            .values()
+                            .filter(|o| o.file == file)
+                            .map(|o| o.key()),
+                    );
                 }
             }
             "event" => {
@@ -234,7 +250,10 @@ fn owned_schemas(spec: &Spec, text: &str) -> (Vec<OperationKey>, Vec<String>) {
             _ => {}
         }
     }
-    (operations.into_iter().collect(), events.into_iter().collect())
+    (
+        operations.into_iter().collect(),
+        events.into_iter().collect(),
+    )
 }
 
 #[cfg(test)]
@@ -275,11 +294,20 @@ mod tests {
             operation("client-server", "room_upgrades", "upgradeRoom"),
             operation("client-server", "joining", "joinRoom"),
         ];
-        let events = ["m.call.invite", "m.call.hangup", "m.room.message$m.text", "m.room.message", "m.room.tombstone"];
+        let events = [
+            "m.call.invite",
+            "m.call.hangup",
+            "m.room.message$m.text",
+            "m.room.message",
+            "m.room.tombstone",
+        ];
         Spec {
             operations: operations.into_iter().map(|o| (o.key(), o)).collect(),
             events: events.iter().map(|e| (e.to_string(), event(e))).collect(),
-            documents: documents.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>(),
+            documents: documents
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect::<BTreeMap<_, _>>(),
         }
     }
 
@@ -289,7 +317,10 @@ mod tests {
                     {{% http-api spec=\"client-server\" api=\"room_upgrades\" %}}\n\n\
                     {{% event event=\"m.room.tombstone\" %}}\n\n### Detail\n\nMore.\n\n\
                     ## Calls {#voip}\n\n{{% event-group group_name=\"m.call\" %}}\n\n{{% msgtypes %}}\n";
-        let spec = spec(&[("content/client-server-api/modules/rooms.md", text.to_owned())]);
+        let spec = spec(&[(
+            "content/client-server-api/modules/rooms.md",
+            text.to_owned(),
+        )]);
         let areas = areas(&spec);
         let ids: Vec<&str> = areas.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(
@@ -304,12 +335,21 @@ mod tests {
         assert_eq!(upgrades.title, "Upgrades");
         assert!(upgrades.text(text).starts_with("## Upgrades"));
         assert!(upgrades.text(text).contains("More."));
-        assert_eq!(upgrades.operations, [("client-server".to_owned(), "upgradeRoom".to_owned())]);
+        assert_eq!(
+            upgrades.operations,
+            [("client-server".to_owned(), "upgradeRoom".to_owned())]
+        );
         assert_eq!(upgrades.events, ["m.room.tombstone"]);
-        assert_eq!(areas[2].events, ["m.call.hangup", "m.call.invite", "m.room.message$m.text"]);
+        assert_eq!(
+            areas[2].events,
+            ["m.call.hangup", "m.call.invite", "m.room.message$m.text"]
+        );
         assert!(!areas[0].has_schemas());
         assert_eq!(areas[0].title, "Rooms");
-        assert_eq!(upgrades.dir(), "spec-review/client-server-api/modules/rooms/upgrades");
+        assert_eq!(
+            upgrades.dir(),
+            "spec-review/client-server-api/modules/rooms/upgrades"
+        );
         assert_eq!(upgrades.slug(), "client-server-api-modules-rooms-upgrades");
     }
 
@@ -350,15 +390,24 @@ mod real_spec_tests {
         };
         let spec = Spec::load(std::path::Path::new(&root)).unwrap();
         let areas = areas(&spec);
-        let owned: std::collections::BTreeSet<_> = areas.iter().flat_map(|a| a.operations.clone()).collect();
-        let largest = areas.iter().map(|a| a.text(&spec.documents[&a.document]).lines().count()).max().unwrap();
+        let owned: std::collections::BTreeSet<_> =
+            areas.iter().flat_map(|a| a.operations.clone()).collect();
+        let largest = areas
+            .iter()
+            .map(|a| a.text(&spec.documents[&a.document]).lines().count())
+            .max()
+            .unwrap();
         eprintln!(
             "{} areas, {} with schemas, {}/{} operations owned, {} events owned, largest {largest} lines",
             areas.len(),
             areas.iter().filter(|a| a.has_schemas()).count(),
             owned.len(),
             spec.operations.len(),
-            areas.iter().flat_map(|a| a.events.clone()).collect::<std::collections::BTreeSet<_>>().len(),
+            areas
+                .iter()
+                .flat_map(|a| a.events.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
         );
         assert!(owned.len() * 10 > spec.operations.len() * 9);
     }

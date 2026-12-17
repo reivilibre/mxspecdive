@@ -390,6 +390,8 @@ mod tests {
             max_tokens: 10,
             max_requests: 10,
             max_failures: 1,
+            max_spec_reviews: 1,
+            max_spec_audits: 1,
         };
         let proxy = Proxy::start(
             "127.0.0.1:0".parse().unwrap(),

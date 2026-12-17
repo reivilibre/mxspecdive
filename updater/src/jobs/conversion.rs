@@ -52,6 +52,7 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
                 profile: Profile::SpecConversion,
                 tier: msc_tier(ctx.config, &meta),
                 new,
+                heat: 0,
                 updated_at: meta.updated_at.clone(),
                 subject: Subject::Msc(meta),
                 inputs,

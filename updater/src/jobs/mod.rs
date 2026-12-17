@@ -12,6 +12,8 @@ pub mod anchors;
 pub mod conversion;
 pub mod correlation;
 pub mod divergence;
+pub mod spec_audit;
+pub mod spec_review;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,6 +28,7 @@ use crate::model::{Failure, Failures, MscMeta, Provenance, PullState};
 use crate::playpen::{Mount, Playpen};
 use crate::proxy::Usage;
 use crate::spec::Spec;
+use crate::spec::areas::Area;
 use crate::store::Store;
 
 pub const FAILURES: &str = "state/failures.toml";
@@ -40,6 +43,8 @@ pub enum Profile {
     DivergenceAudit,
     TicketCorrelation,
     AnchorRelocation,
+    SpecAmbiguityReview,
+    SpecDivergenceAudit,
 }
 
 impl Profile {
@@ -50,6 +55,8 @@ impl Profile {
             Profile::DivergenceAudit => "divergence-audit",
             Profile::TicketCorrelation => "ticket-correlation",
             Profile::AnchorRelocation => "anchor-relocation",
+            Profile::SpecAmbiguityReview => "spec-ambiguity-review",
+            Profile::SpecDivergenceAudit => "spec-divergence-audit",
         }
     }
 
@@ -60,6 +67,8 @@ impl Profile {
             Profile::DivergenceAudit => include_str!("../../prompts/divergence-audit.md"),
             Profile::TicketCorrelation => include_str!("../../prompts/ticket-correlation.md"),
             Profile::AnchorRelocation => include_str!("../../prompts/anchor-relocation.md"),
+            Profile::SpecAmbiguityReview => include_str!("../../prompts/spec-ambiguity-review.md"),
+            Profile::SpecDivergenceAudit => include_str!("../../prompts/spec-divergence-audit.md"),
         }
     }
 
@@ -77,6 +86,9 @@ pub enum Subject {
     Ticket(String),
     /// An anchored document, with the files holding its orphaned anchors.
     Document(String, Vec<String>),
+    /// An area of the base spec.
+    Area(Area),
+    AreaImplementation(Area, String),
 }
 
 #[derive(Debug, Clone)]
@@ -88,7 +100,10 @@ pub struct Job {
     pub tier: u8,
     /// Never run before (rather than out of date).
     pub new: bool,
-    /// For ordering within a tier: most recently updated first.
+    /// For ordering within a tier: how many open tickets concern the
+    /// subject (hottest first)...
+    pub heat: u32,
+    /// ...then most recently updated first.
     pub updated_at: String,
 }
 
@@ -107,6 +122,14 @@ impl Job {
                 format!("{}: {}", rel.trim_end_matches(".toml"), self.profile.name())
             }
             Subject::Document(document, _) => format!("{document}: {}", self.profile.name()),
+            Subject::Area(area) => format!("spec-review/{}: {}", area.id, self.profile.name()),
+            Subject::AreaImplementation(area, implementation) => {
+                format!(
+                    "spec-review/{}: {implementation} {}",
+                    area.id,
+                    self.profile.name()
+                )
+            }
         }
     }
 
@@ -287,7 +310,7 @@ pub fn read_agent_toml<T: DeserializeOwned>(path: &Path) -> Result<T, Vec<String
 /// A stable slug: lowercase letters, digits and hyphens.
 pub fn is_slug(id: &str) -> bool {
     !id.is_empty()
-        && id.len() <= 80
+        && id.len() <= 160
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
@@ -301,9 +324,12 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
     jobs.extend(divergence::plan(ctx)?);
     jobs.extend(correlation::plan(ctx)?);
     jobs.extend(anchors::plan(ctx)?);
+    jobs.extend(spec_review::plan(ctx)?);
+    jobs.extend(spec_audit::plan(ctx)?);
     jobs.sort_by(|a, b| {
         (a.tier, !a.new, a.profile)
             .cmp(&(b.tier, !b.new, b.profile))
+            .then_with(|| b.heat.cmp(&a.heat))
             .then_with(|| b.updated_at.cmp(&a.updated_at))
     });
     Ok(jobs)
@@ -316,6 +342,18 @@ fn run_job(ctx: &mut Context, job: &Job) -> Result<()> {
         Profile::DivergenceAudit => divergence::run(ctx, job),
         Profile::TicketCorrelation => correlation::run(ctx, job),
         Profile::AnchorRelocation => anchors::run(ctx, job),
+        Profile::SpecAmbiguityReview => spec_review::run(ctx, job),
+        Profile::SpecDivergenceAudit => spec_audit::run(ctx, job),
+    }
+}
+
+/// The most jobs of `profile` a run may do, if it is capped: reviewing the
+/// whole base spec is a long backlog that mustn't crowd out MSC work.
+fn profile_cap(config: &Config, profile: Profile) -> Option<u32> {
+    match profile {
+        Profile::SpecAmbiguityReview => Some(config.budget.max_spec_reviews),
+        Profile::SpecDivergenceAudit => Some(config.budget.max_spec_audits),
+        _ => None,
     }
 }
 
@@ -327,6 +365,7 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
     log::info!("{} stale job(s) queued", jobs.len());
     let mut failures: Failures = ctx.store.read_toml(FAILURES)?.unwrap_or_default();
     let mut done = 0;
+    let mut done_by_profile: BTreeMap<Profile, u32> = BTreeMap::new();
 
     for job in &jobs {
         if done >= ctx.config.budget.max_jobs {
@@ -341,6 +380,10 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
             log::info!("LLM budget spent");
             break;
         }
+        let profile_done = done_by_profile.entry(job.profile).or_default();
+        if profile_cap(ctx.config, job.profile).is_some_and(|cap| *profile_done >= cap) {
+            continue;
+        }
         let key = job.key();
         let inputs_hash = job.inputs_hash();
         if let Some(failure) = failures.job.get(&key)
@@ -353,6 +396,7 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
 
         log::info!("{key}: running");
         done += 1;
+        *profile_done += 1;
         match run_job(ctx, job) {
             Ok(()) => {
                 if failures.job.remove(&key).is_some() {

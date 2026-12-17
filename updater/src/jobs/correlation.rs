@@ -99,6 +99,7 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
                 profile: Profile::TicketCorrelation,
                 tier: TIER,
                 new,
+                heat: 0,
                 updated_at: ticket.updated_at.clone(),
                 subject: Subject::Ticket(rel),
                 inputs,

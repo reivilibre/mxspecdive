@@ -104,6 +104,10 @@ pub struct Implementation {
     pub id: String,
     pub name: String,
     pub kind: String,
+    /// The spec's APIs (`client-server`, `server-server`, ...) it implements,
+    /// for auditing it against the base spec. Event schemas apply to all.
+    #[serde(default)]
+    pub apis: Vec<String>,
     #[serde(flatten)]
     pub source: SourceRepo,
 }
@@ -173,6 +177,11 @@ pub struct Budget {
     pub max_requests: u64,
     /// A job whose inputs failed this many times is skipped until they change.
     pub max_failures: u32,
+    /// Ambiguity reviews of base spec areas per run.
+    pub max_spec_reviews: u32,
+    /// Divergence audits of base spec areas per run. Deliberately small: the
+    /// first pass over every implementation is meant to take months.
+    pub max_spec_audits: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -183,6 +192,8 @@ pub struct DataConfig {
     /// Implementation audits are refreshed for a new implementation commit
     /// only once their last run is older than this.
     pub audit_refresh_days: u32,
+    /// The same for audits against base spec areas.
+    pub spec_audit_refresh_days: u32,
 }
 
 impl Config {

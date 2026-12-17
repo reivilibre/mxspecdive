@@ -97,6 +97,7 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
             profile: Profile::AnchorRelocation,
             tier: TIER,
             new: true,
+            heat: 0,
             updated_at: String::new(),
             subject: Subject::Document(document, files),
             inputs,
