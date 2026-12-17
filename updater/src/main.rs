@@ -9,6 +9,7 @@ mod forge;
 mod git;
 mod hashing;
 mod http;
+mod jobs;
 mod model;
 mod msc;
 mod overlay;

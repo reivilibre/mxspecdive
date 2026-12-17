@@ -1,0 +1,402 @@
+//! LLM jobs, run like a build system.
+//!
+//! Every derived file records the hashes of its inputs (the source text, the
+//! base spec commit, the profile's prompt and the model) in its provenance.
+//! A run works out which outputs are stale, queues them by priority (MSCs in
+//! final comment period first, then active ones, then the long tail), and
+//! works through the queue until it hits a budget, committing after each
+//! job. Whatever is still stale is simply picked up next run.
+
+pub mod ambiguity;
+pub mod anchors;
+pub mod conversion;
+pub mod correlation;
+pub mod divergence;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context as _, Result, bail};
+use serde::de::DeserializeOwned;
+
+use crate::config::Config;
+use crate::hashing::{days_since, hash_str, now_rfc3339};
+use crate::model::{Failure, Failures, MscMeta, Provenance, PullState};
+use crate::playpen::{Mount, Playpen};
+use crate::proxy::Usage;
+use crate::spec::Spec;
+use crate::store::Store;
+
+pub const FAILURES: &str = "state/failures.toml";
+
+/// Prepended to every profile's prompt.
+const COMMON_PROMPT: &str = include_str!("../../prompts/common.md");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Profile {
+    SpecConversion,
+    AmbiguityReview,
+    DivergenceAudit,
+    TicketCorrelation,
+    AnchorRelocation,
+}
+
+impl Profile {
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::SpecConversion => "spec-conversion",
+            Profile::AmbiguityReview => "ambiguity-review",
+            Profile::DivergenceAudit => "divergence-audit",
+            Profile::TicketCorrelation => "ticket-correlation",
+            Profile::AnchorRelocation => "anchor-relocation",
+        }
+    }
+
+    fn prompt(self) -> &'static str {
+        match self {
+            Profile::SpecConversion => include_str!("../../prompts/spec-conversion.md"),
+            Profile::AmbiguityReview => include_str!("../../prompts/ambiguity-review.md"),
+            Profile::DivergenceAudit => include_str!("../../prompts/divergence-audit.md"),
+            Profile::TicketCorrelation => include_str!("../../prompts/ticket-correlation.md"),
+            Profile::AnchorRelocation => include_str!("../../prompts/anchor-relocation.md"),
+        }
+    }
+
+    /// Changes whenever the prompt does, making its outputs stale.
+    pub fn prompt_version(self) -> String {
+        hash_str(&format!("{COMMON_PROMPT}\n{}", self.prompt()))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Subject {
+    Msc(MscMeta),
+    MscImplementation(MscMeta, String),
+    /// A ticket file, by data repo path.
+    Ticket(String),
+    /// An anchored document, with the files holding its orphaned anchors.
+    Document(String, Vec<String>),
+}
+
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub profile: Profile,
+    pub subject: Subject,
+    pub inputs: BTreeMap<String, String>,
+    /// 0 is most urgent.
+    pub tier: u8,
+    /// Never run before (rather than out of date).
+    pub new: bool,
+    /// For ordering within a tier: most recently updated first.
+    pub updated_at: String,
+}
+
+impl Job {
+    pub fn key(&self) -> String {
+        match &self.subject {
+            Subject::Msc(meta) => format!("msc/{}: {}", meta.number, self.profile.name()),
+            Subject::MscImplementation(meta, implementation) => {
+                format!("msc/{}: {implementation} {}", meta.number, self.profile.name())
+            }
+            Subject::Ticket(rel) => format!("{}: {}", rel.trim_end_matches(".toml"), self.profile.name()),
+            Subject::Document(document, _) => format!("{document}: {}", self.profile.name()),
+        }
+    }
+
+    pub fn inputs_hash(&self) -> String {
+        hash_str(&format!("{:?}", self.inputs))
+    }
+
+    pub fn provenance(&self, model: &str) -> Provenance {
+        Provenance {
+            profile: self.profile.name().to_owned(),
+            inputs: self.inputs.clone(),
+            model: Some(model.to_owned()),
+            generated_at: now_rfc3339(),
+        }
+    }
+}
+
+/// The inputs every profile shares.
+pub fn base_inputs(profile: Profile, model: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("prompt".to_owned(), profile.prompt_version()),
+        ("model".to_owned(), model.to_owned()),
+    ])
+}
+
+/// Whether an output with `previous` provenance is stale for `inputs`:
+/// `Some(true)` if it was never made, `Some(false)` if out of date. Inputs
+/// named in `soft` only count once the output is `refresh_days` old.
+pub fn staleness(
+    previous: Option<&Provenance>,
+    inputs: &BTreeMap<String, String>,
+    soft: &[&str],
+    refresh_days: u32,
+) -> Option<bool> {
+    let Some(previous) = previous else {
+        return Some(true);
+    };
+    let differs = |key: &String| previous.inputs.get(key) != inputs.get(key);
+    let keys = inputs.keys().chain(previous.inputs.keys());
+    let (soft_keys, hard_keys): (Vec<&String>, Vec<&String>) = keys.partition(|k| soft.contains(&k.as_str()));
+    if hard_keys.into_iter().any(differs) {
+        return Some(false);
+    }
+    if soft_keys.into_iter().any(differs)
+        && days_since(&previous.generated_at).is_none_or(|d| d >= i64::from(refresh_days))
+    {
+        return Some(false);
+    }
+    None
+}
+
+/// Priority tier for an MSC: final comment period, then open, then the rest.
+pub fn msc_tier(config: &Config, meta: &MscMeta) -> u8 {
+    if meta.labels.iter().any(|l| config.mscs.fcp_labels.contains(l)) {
+        0
+    } else if meta.state == PullState::Open {
+        1
+    } else {
+        2
+    }
+}
+
+pub struct Context<'a> {
+    pub config: &'a Config,
+    pub store: &'a mut Store,
+    pub spec: &'a Spec,
+    pub spec_commit: String,
+    pub playpen: &'a Playpen,
+    /// Where job workspaces are made. Must be bind-mountable (see
+    /// `MSD_HOST_PATH_MAP`).
+    pub scratch: PathBuf,
+    pub model: String,
+}
+
+impl Context<'_> {
+    /// A fresh, empty workspace for `job`.
+    pub fn workspace(&self, job: &Job) -> Result<PathBuf> {
+        let slug: String = job
+            .key()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let dir = self.scratch.join(slug);
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir)?;
+        }
+        std::fs::create_dir_all(dir.join("out"))?;
+        Ok(dir)
+    }
+
+    /// Renders the profile's prompt with `{{name}}` placeholders filled in.
+    pub fn prompt(&self, profile: Profile, values: &[(&str, &str)]) -> String {
+        let mut prompt = format!("{COMMON_PROMPT}\n{}", profile.prompt());
+        for (name, value) in values {
+            prompt = prompt.replace(&format!("{{{{{name}}}}}"), value);
+        }
+        prompt
+    }
+
+    /// Runs the agent, then validates its output, going back to it with the
+    /// problems found (continuing its session) until it passes or we give up.
+    pub fn run_agent<T>(
+        &self,
+        job: &Job,
+        workspace: &Path,
+        mounts: &[Mount],
+        prompt: &str,
+        mut validate: impl FnMut() -> Result<T, Vec<String>>,
+    ) -> Result<T> {
+        let key = job.key();
+        let outcome = self.playpen.run_agent(&key, workspace, mounts, prompt, false)?;
+        if !outcome.success {
+            bail!("agent failed: {}", crate::http::truncate(&outcome.result, 2000));
+        }
+        let mut attempt = 0;
+        loop {
+            match validate() {
+                Ok(value) => return Ok(value),
+                Err(problems) if attempt >= self.config.playpen.max_fix_attempts => {
+                    bail!("output still invalid after {attempt} fix-up(s):\n- {}", problems.join("\n- "));
+                }
+                Err(problems) => {
+                    attempt += 1;
+                    log::info!("{key}: fix-up {attempt}: {} problem(s)", problems.len());
+                    let fix = format!(
+                        "Your output failed validation. Fix these problems, changing nothing else, \
+                         then finish:\n\n- {}\n",
+                        problems.join("\n- ")
+                    );
+                    let outcome = self.playpen.run_agent(&key, workspace, mounts, &fix, true)?;
+                    if !outcome.success {
+                        bail!("agent failed during fix-up: {}", crate::http::truncate(&outcome.result, 2000));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Reads and strictly parses a TOML file the agent wrote.
+pub fn read_agent_toml<T: DeserializeOwned>(path: &Path) -> Result<T, Vec<String>> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| vec![format!("could not read {}: {e}", path.display())])?;
+    toml::from_str(&text).map_err(|e| vec![format!("{} is not valid: {e}", path.display())])
+}
+
+/// A stable slug: lowercase letters, digits and hyphens.
+pub fn is_slug(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 80
+        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Every stale job, most urgent first.
+pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
+    let mut jobs = Vec::new();
+    jobs.extend(conversion::plan(ctx)?);
+    jobs.extend(ambiguity::plan(ctx)?);
+    jobs.extend(divergence::plan(ctx)?);
+    jobs.extend(correlation::plan(ctx)?);
+    jobs.extend(anchors::plan(ctx)?);
+    jobs.sort_by(|a, b| {
+        (a.tier, !a.new, a.profile)
+            .cmp(&(b.tier, !b.new, b.profile))
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    });
+    Ok(jobs)
+}
+
+fn run_job(ctx: &mut Context, job: &Job) -> Result<()> {
+    match job.profile {
+        Profile::SpecConversion => conversion::run(ctx, job),
+        Profile::AmbiguityReview => ambiguity::run(ctx, job),
+        Profile::DivergenceAudit => divergence::run(ctx, job),
+        Profile::TicketCorrelation => correlation::run(ctx, job),
+        Profile::AnchorRelocation => anchors::run(ctx, job),
+    }
+}
+
+/// Works through the queue until it is empty or a budget is spent.
+pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
+    let started = Instant::now();
+    let wall = Duration::from_secs(ctx.config.budget.max_wall_minutes * 60);
+    let jobs = plan(ctx)?;
+    log::info!("{} stale job(s) queued", jobs.len());
+    let mut failures: Failures = ctx.store.read_toml(FAILURES)?.unwrap_or_default();
+    let mut done = 0;
+
+    for job in &jobs {
+        if done >= ctx.config.budget.max_jobs {
+            log::info!("job budget spent");
+            break;
+        }
+        if started.elapsed() >= wall {
+            log::info!("wall-clock budget spent");
+            break;
+        }
+        if usage.exhausted() {
+            log::info!("LLM budget spent");
+            break;
+        }
+        let key = job.key();
+        let inputs_hash = job.inputs_hash();
+        if let Some(failure) = failures.job.get(&key)
+            && failure.inputs_hash == inputs_hash
+            && failure.count >= ctx.config.budget.max_failures
+        {
+            log::debug!("{key}: skipped after {} failures", failure.count);
+            continue;
+        }
+
+        log::info!("{key}: running");
+        done += 1;
+        match run_job(ctx, job) {
+            Ok(()) => {
+                if failures.job.remove(&key).is_some() {
+                    ctx.store.write_toml(FAILURES, &failures)?;
+                    ctx.store.commit(&[FAILURES], &format!("state: clear failures of {key}"))?;
+                }
+            }
+            Err(e) => {
+                log::error!("{key}: {e:#}");
+                let failure = failures.job.entry(key.clone()).or_insert(Failure {
+                    inputs_hash: inputs_hash.clone(),
+                    count: 0,
+                    last_error: String::new(),
+                });
+                if failure.inputs_hash != inputs_hash {
+                    failure.inputs_hash = inputs_hash;
+                    failure.count = 0;
+                }
+                failure.count += 1;
+                failure.last_error = crate::http::truncate(&format!("{e:#}"), 1000);
+                ctx.store.write_toml(FAILURES, &failures)?;
+                ctx.store.commit(&[FAILURES], &format!("state: record failure of {key}"))?;
+                if usage.exhausted() {
+                    break;
+                }
+            }
+        }
+    }
+    log::info!("ran {done} job(s); {} left for next time", jobs.len().saturating_sub(done as usize));
+    Ok(())
+}
+
+/// The MSC's text, which every MSC profile needs.
+pub fn msc_text(store: &Store, meta: &MscMeta) -> Result<String> {
+    store
+        .read_text(&crate::msc::text_path(meta.number))?
+        .with_context(|| format!("msc/{} has no text", meta.number))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provenance(inputs: &[(&str, &str)], generated_at: &str) -> Provenance {
+        Provenance {
+            profile: "p".into(),
+            inputs: inputs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            model: None,
+            generated_at: generated_at.into(),
+        }
+    }
+
+    fn inputs(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn staleness_rules() {
+        let now = now_rfc3339();
+        let current = inputs(&[("text", "a"), ("code", "1")]);
+        assert_eq!(staleness(None, &current, &[], 30), Some(true));
+        assert_eq!(staleness(Some(&provenance(&[("text", "a"), ("code", "1")], &now)), &current, &[], 30), None);
+        assert_eq!(
+            staleness(Some(&provenance(&[("text", "b"), ("code", "1")], &now)), &current, &[], 30),
+            Some(false)
+        );
+        // Soft inputs wait for the refresh interval.
+        let changed_code = provenance(&[("text", "a"), ("code", "0")], &now);
+        assert_eq!(staleness(Some(&changed_code), &current, &["code"], 30), None);
+        let old = provenance(&[("text", "a"), ("code", "0")], "2020-01-01T00:00:00Z");
+        assert_eq!(staleness(Some(&old), &current, &["code"], 30), Some(false));
+        // A new input counts as a change.
+        assert_eq!(
+            staleness(Some(&provenance(&[("text", "a")], &now)), &current, &[], 30),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn slugs() {
+        assert!(is_slug("missing-max-length-2"));
+        assert!(!is_slug("Missing"));
+        assert!(!is_slug(""));
+        assert!(!is_slug("a/b"));
+    }
+}
