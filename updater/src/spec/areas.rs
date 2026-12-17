@@ -1,6 +1,6 @@
 //! Spec areas: the unit of work for reviewing the base spec. Each content
 //! file is split at its `##` headings (and a long section further at its
-//! `###` headings); an area owns its prose and the endpoints and events whose
+//! `###`, then `####`, headings); an area owns its prose and the endpoints and events whose
 //! shortcodes it places.
 
 use serde::Serialize;
@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::markdown::{self, BlockKind};
 use super::{OperationKey, Spec};
 
-/// Sections longer than this are split at their `###` headings.
+/// Sections longer than this are split at their next level of headings.
 pub const MAX_AREA_LINES: usize = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,7 +40,15 @@ impl Area {
 
     /// The ID as a lowercase hyphenated slug, for divergence IDs.
     pub fn slug(&self) -> String {
-        todo!()
+        let mut slug = String::new();
+        for c in self.id.chars() {
+            if c.is_ascii_alphanumeric() {
+                slug.push(c.to_ascii_lowercase());
+            } else if !slug.ends_with('-') {
+                slug.push('-');
+            }
+        }
+        slug.trim_matches('-').to_owned()
     }
 
     /// Whether there are endpoints or events for implementations to diverge
@@ -52,7 +60,160 @@ impl Area {
 
 /// Every area of the spec, in document order.
 pub fn areas(spec: &Spec) -> Vec<Area> {
-    todo!()
+    spec.documents
+        .iter()
+        .flat_map(|(document, text)| document_areas(spec, document, text))
+        .collect()
+}
+
+/// `content/client-server-api/_index.md` becomes `client-server-api`.
+fn document_key(document: &str) -> String {
+    let key = document
+        .trim_start_matches("content/")
+        .trim_end_matches(".md")
+        .trim_end_matches("/_index");
+    if key == "_index" { "index".to_owned() } else { key.to_owned() }
+}
+
+fn document_areas(spec: &Spec, document: &str, text: &str) -> Vec<Area> {
+    // Heading positions: (start, level, id, title).
+    let headings: Vec<(usize, usize, String, String)> = markdown::blocks(text)
+        .into_iter()
+        .filter(|b| b.kind == BlockKind::Heading)
+        .filter_map(|b| {
+            let line = b.text(text).trim_start();
+            let level = markdown::heading_level(line)?;
+            Some((b.start, level, markdown::heading_id(line), heading_title(line)))
+        })
+        .collect();
+
+    // Split at second-level (or higher) headings...
+    let mut cuts: Vec<usize> = headings.iter().filter(|h| h.1 <= 2).map(|h| h.0).collect();
+    // ...and long sections again at their next level of headings, down to
+    // the fourth.
+    for level in 3..=4 {
+        cuts.sort_unstable();
+        let mut bounds = vec![0];
+        bounds.extend(&cuts);
+        bounds.push(text.len());
+        let mut extra = Vec::new();
+        for pair in bounds.windows(2) {
+            let (start, end) = (pair[0], pair[1]);
+            if text[start..end].lines().count() > MAX_AREA_LINES {
+                extra.extend(
+                    headings
+                        .iter()
+                        .filter(|h| h.1 == level && h.0 > start && h.0 < end)
+                        .map(|h| h.0),
+                );
+            }
+        }
+        cuts.extend(extra);
+    }
+    cuts.sort_unstable();
+    cuts.dedup();
+
+    let key = document_key(document);
+    let mut starts = vec![0];
+    starts.extend(cuts.iter().copied().filter(|&c| c > 0));
+    let mut used = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for (i, &start) in starts.iter().enumerate() {
+        let end = starts.get(i + 1).copied().unwrap_or(text.len());
+        let heading = headings.iter().find(|h| h.0 == start);
+        let area_text = &text[start..end];
+        if heading.is_none() && !has_prose(area_text) {
+            continue;
+        }
+        let base = heading.map_or("intro".to_owned(), |h| h.2.clone());
+        let mut name = base.clone();
+        let mut n = 0;
+        while !used.insert(name.clone()) {
+            n += 1;
+            name = format!("{base}-{n}");
+        }
+        let (operations, events) = owned_schemas(spec, area_text);
+        out.push(Area {
+            id: format!("{key}#{name}"),
+            document: document.to_owned(),
+            heading: heading.map(|h| h.2.clone()),
+            title: heading.map_or_else(|| "Introduction".to_owned(), |h| h.3.clone()),
+            start,
+            end,
+            operations,
+            events,
+        });
+    }
+    out
+}
+
+/// Whether text has anything but front matter and blank lines.
+fn has_prose(text: &str) -> bool {
+    markdown::blocks(text)
+        .iter()
+        .any(|b| b.kind != BlockKind::FrontMatter)
+}
+
+fn heading_title(line: &str) -> String {
+    let title = line.trim_start_matches('#').trim();
+    match title.rfind("{#") {
+        Some(open) if title.ends_with('}') => title[..open].trim().to_owned(),
+        _ => title.to_owned(),
+    }
+}
+
+/// The value of `name="value"` in a shortcode's arguments.
+fn argument<'a>(arguments: &'a str, name: &str) -> Option<&'a str> {
+    let start = arguments.find(&format!("{name}=\""))? + name.len() + 2;
+    let end = arguments[start..].find('"')?;
+    Some(&arguments[start..start + end])
+}
+
+/// The endpoints and events placed by shortcodes in `text`.
+fn owned_schemas(spec: &Spec, text: &str) -> (Vec<OperationKey>, Vec<String>) {
+    let mut operations = std::collections::BTreeSet::new();
+    let mut events = std::collections::BTreeSet::new();
+    for (i, _) in text.match_indices("{{%") {
+        let Some(close) = text[i..].find("%}}") else {
+            continue;
+        };
+        let inner = text[i + 3..i + close].trim();
+        let (name, arguments) = inner.split_once(' ').unwrap_or((inner, ""));
+        match name {
+            "http-api" => {
+                if let (Some(api), Some(file)) = (argument(arguments, "spec"), argument(arguments, "api")) {
+                    let file = format!("{}/{api}/{file}.yaml", super::API_DIR);
+                    operations.extend(spec.operations.values().filter(|o| o.file == file).map(|o| o.key()));
+                }
+            }
+            "event" => {
+                if let Some(event) = argument(arguments, "event")
+                    && spec.events.contains_key(event)
+                {
+                    events.insert(event.to_owned());
+                }
+            }
+            "event-group" => {
+                if let Some(group) = argument(arguments, "group_name") {
+                    let prefix = format!("{group}.");
+                    events.extend(
+                        spec.events
+                            .values()
+                            .filter(|e| e.event_type.starts_with(&prefix))
+                            .map(|e| e.name.clone()),
+                    );
+                }
+            }
+            "msgtypes" => events.extend(
+                spec.events
+                    .values()
+                    .filter(|e| e.event_type == "m.room.message" && e.variant.is_some())
+                    .map(|e| e.name.clone()),
+            ),
+            _ => {}
+        }
+    }
+    (operations.into_iter().collect(), events.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -152,5 +313,31 @@ mod tests {
         let spec = spec(&[("content/appendices.md", text)]);
         let ids: Vec<String> = areas(&spec).into_iter().map(|a| a.id).collect();
         assert_eq!(ids, ["appendices#errors", "appendices#errors-1"]);
+    }
+}
+
+#[cfg(test)]
+mod real_spec_tests {
+    use super::*;
+
+    /// Needs a real matrix-spec checkout in `MSD_TEST_SPEC`.
+    #[test]
+    fn real_spec_areas() {
+        let Ok(root) = std::env::var("MSD_TEST_SPEC") else {
+            return;
+        };
+        let spec = Spec::load(std::path::Path::new(&root)).unwrap();
+        let areas = areas(&spec);
+        let owned: std::collections::BTreeSet<_> = areas.iter().flat_map(|a| a.operations.clone()).collect();
+        let largest = areas.iter().map(|a| a.text(&spec.documents[&a.document]).lines().count()).max().unwrap();
+        eprintln!(
+            "{} areas, {} with schemas, {}/{} operations owned, {} events owned, largest {largest} lines",
+            areas.len(),
+            areas.iter().filter(|a| a.has_schemas()).count(),
+            owned.len(),
+            spec.operations.len(),
+            areas.iter().flat_map(|a| a.events.clone()).collect::<std::collections::BTreeSet<_>>().len(),
+        );
+        assert!(owned.len() * 10 > spec.operations.len() * 9);
     }
 }
