@@ -137,7 +137,10 @@ fn document_areas(spec: &Spec, document: &str, text: &str) -> Vec<Area> {
             id: format!("{key}#{name}"),
             document: document.to_owned(),
             heading: heading.map(|h| h.2.clone()),
-            title: heading.map_or_else(|| "Introduction".to_owned(), |h| h.3.clone()),
+            title: match heading {
+                Some(h) => h.3.clone(),
+                None => untitled_area_title(&headings, start, end, text),
+            },
             start,
             end,
             operations,
@@ -145,6 +148,24 @@ fn document_areas(spec: &Spec, document: &str, text: &str) -> Vec<Area> {
         });
     }
     out
+}
+
+/// A title for text before the first cut: its first heading, else the
+/// document's front matter title.
+fn untitled_area_title(
+    headings: &[(usize, usize, String, String)],
+    start: usize,
+    end: usize,
+    text: &str,
+) -> String {
+    if let Some(h) = headings.iter().find(|h| h.0 >= start && h.0 < end) {
+        return h.3.clone();
+    }
+    text.lines()
+        .take_while(|l| !l.is_empty() || text.starts_with("---"))
+        .find_map(|l| l.strip_prefix("title:"))
+        .map(|t| t.trim().trim_matches('"').to_owned())
+        .unwrap_or_else(|| "Introduction".to_owned())
 }
 
 /// Whether text has anything but front matter and blank lines.
@@ -287,6 +308,7 @@ mod tests {
         assert_eq!(upgrades.events, ["m.room.tombstone"]);
         assert_eq!(areas[2].events, ["m.call.hangup", "m.call.invite", "m.room.message$m.text"]);
         assert!(!areas[0].has_schemas());
+        assert_eq!(areas[0].title, "Rooms");
         assert_eq!(upgrades.dir(), "spec-review/client-server-api/modules/rooms/upgrades");
         assert_eq!(upgrades.slug(), "client-server-api-modules-rooms-upgrades");
     }
