@@ -1,0 +1,40 @@
+---
+import { site } from "../data/site.ts";
+import Base from "../layouts/Base.astro";
+
+const gaps = site().data.gaps;
+const byKind = new Map<string, typeof gaps>();
+for (const gap of gaps) {
+  byKind.set(gap.kind, [...(byKind.get(gap.kind) ?? []), gap]);
+}
+---
+
+<Base title="Gaps">
+  <h1>Gaps</h1>
+  <p class="lede">
+    What is still missing from this site's data, worked through a little every day.
+  </p>
+  <ul>
+    {
+      [...byKind].map(([kind, list]) => (
+        <li>
+          <a href={`#${kind}`}>{kind.replace(/-/g, " ")}</a>: {list.length}
+        </li>
+      ))
+    }
+  </ul>
+  {
+    [...byKind].map(([kind, list]) => (
+      <section>
+        <h2 id={kind}>{kind.replace(/-/g, " ")}</h2>
+        <ul>
+          {list.map((gap) => (
+            <li>
+              <code>{gap.subject}</code>: {gap.detail}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</Base>

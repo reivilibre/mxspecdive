@@ -1,0 +1,59 @@
+---
+import { site } from "../data/site.ts";
+import Base from "../layouts/Base.astro";
+
+const s = site();
+const included = s.mscs.filter((m) => m.meta.included);
+const converted = included.filter((m) => m.overlay !== undefined);
+const fcp = included.filter((m) => m.meta.labels.some((l) => /final-comment-period/.test(l)));
+const implementations = s.data.sources.filter((x) => x.kind !== "spec" && x.kind !== "proposals");
+---
+
+<Base title="Home">
+  <h1>Matrix Spec Dive</h1>
+  <p class="lede">
+    One place to read each part of the Matrix spec together with what MSCs propose to change about
+    it, where it is ambiguous, and where implementations diverge from it.
+  </p>
+
+  <ul>
+    <li>
+      <a href="/api/">API</a>: {s.endpointPages.size} endpoints. Short forms such as
+      <a href="/api/sync/"><code>/api/sync</code></a> list what they could mean.
+    </li>
+    <li><a href="/event/">Events</a>: {s.eventPages.size} event types.</li>
+    <li>
+      <a href="/msc/">MSCs</a>: {included.length} included, {converted.length} converted into proposed
+      changes, {fcp.length} in final comment period.
+    </li>
+    <li><a href="/spec/">Spec</a>: the prose, area by area.</li>
+    <li><a href="/gaps/">Gaps</a>: {s.data.gaps.length} things still to work through.</li>
+  </ul>
+
+  <h2>What the markers mean</h2>
+  <dl>
+    <dt>MSC pills</dt>
+    <dd>Something an MSC proposes: a new endpoint, a changed field, new or reworded text.</dd>
+    <dt>Ambiguities</dt>
+    <dd>
+      Gaps found by an LLM reviewing a proposal or the spec, each with advice. Advice is always marked
+      as such: it is not part of the spec.
+    </dd>
+    <dt>Divergences</dt>
+    <dd>Where an implementation behaves differently from the spec or an MSC. They stay listed once fixed.</dd>
+    <dt>Tickets and review threads</dt>
+    <dd>Issues and open review comments about the text they're next to.</dd>
+  </dl>
+
+  <h2>Sources</h2>
+  <ul>
+    {
+      s.data.sources.map((x) => (
+        <li>
+          {x.name} at <code>{x.version ?? x.commit.slice(0, 12)}</code>
+        </li>
+      ))
+    }
+  </ul>
+  {implementations.length === 0 && <p class="lede">No implementations are tracked yet.</p>}
+</Base>
