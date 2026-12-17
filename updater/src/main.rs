@@ -6,6 +6,7 @@ mod anchor;
 mod config;
 mod git;
 mod hashing;
+mod spec;
 mod store;
 
 use std::path::PathBuf;
