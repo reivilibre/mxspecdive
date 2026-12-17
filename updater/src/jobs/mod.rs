@@ -176,17 +176,24 @@ pub struct Context<'a> {
 }
 
 impl Context<'_> {
-    /// A fresh, empty workspace for `job`.
+    /// A fresh, empty workspace for `job`. Old ones are removed where
+    /// possible; files the playpen made may not be ours to remove when not
+    /// running as root, hence the unique name.
     pub fn workspace(&self, job: &Job) -> Result<PathBuf> {
         let slug: String = job
             .key()
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
             .collect();
-        let dir = self.scratch.join(slug);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
+        for name in std::fs::read_dir(&self.scratch)?.flatten() {
+            if name.file_name().to_string_lossy().starts_with(&slug) {
+                let _ = std::fs::remove_dir_all(name.path());
+            }
         }
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_millis();
+        let dir = self.scratch.join(format!("{slug}-{unique}"));
         std::fs::create_dir_all(dir.join("out"))?;
         Ok(dir)
     }
@@ -242,9 +249,14 @@ impl Context<'_> {
 
 /// Reads and strictly parses a TOML file the agent wrote.
 pub fn read_agent_toml<T: DeserializeOwned>(path: &Path) -> Result<T, Vec<String>> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| vec![format!("could not read {}: {e}", path.display())])?;
-    toml::from_str(&text).map_err(|e| vec![format!("{} is not valid: {e}", path.display())])
+    // As the agent sees it: outputs are always in the workspace's `out/`.
+    let shown = format!(
+        "{}/out/{}",
+        crate::playpen::WORKSPACE,
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let text = std::fs::read_to_string(path).map_err(|e| vec![format!("could not read {shown}: {e}")])?;
+    toml::from_str(&text).map_err(|e| vec![format!("{shown} is not valid: {e}")])
 }
 
 /// A stable slug: lowercase letters, digits and hyphens.
