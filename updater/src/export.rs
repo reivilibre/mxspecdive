@@ -69,6 +69,8 @@ pub fn export_spec(store: &mut Store, spec: &Spec, commit: &str) -> Result<bool>
                 document: a.document,
                 heading: a.heading,
                 title: a.title,
+                start: a.start,
+                end: a.end,
                 events: a.events,
             })
             .collect(),

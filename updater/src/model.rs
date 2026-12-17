@@ -127,6 +127,10 @@ pub struct AreaEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
     pub title: String,
+    /// Byte range of the area's prose in `document` (in the matrix-spec
+    /// checkout at `spec/meta.toml`'s commit).
+    pub start: usize,
+    pub end: usize,
     /// Where its review files are: `spec-review/<document>/<heading>`.
     pub dir: String,
     /// `api/operationId` of each endpoint it places.
