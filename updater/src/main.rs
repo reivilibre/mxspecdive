@@ -11,6 +11,7 @@ mod hashing;
 mod http;
 mod model;
 mod msc;
+mod proxy;
 mod sources;
 mod spec;
 mod store;

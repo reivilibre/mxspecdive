@@ -1,0 +1,395 @@
+//! The authenticating LLM proxy. The agent in the playpen only ever holds a
+//! random phantom token for this run; the proxy swaps it for the real API key
+//! on the way out, only forwards LLM API calls to the one configured
+//! upstream, and enforces this run's budget (in memory).
+//!
+//! So a prompt-injected agent can't steal the key, can't use the proxy to
+//! reach anything else, and can't run up an unbounded bill.
+
+use std::io::Read;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use anyhow::{Result, anyhow};
+use serde_json::Value;
+
+use crate::config::{Budget, LlmProtocol, LlmSecrets};
+
+/// API paths (relative to the upstream base URL) the agent may call.
+const ALLOWED_PATHS: [&str; 5] = [
+    "/chat/completions",
+    "/responses",
+    "/messages",
+    "/messages/count_tokens",
+    "/models",
+];
+
+const MAX_REQUEST_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Request headers passed upstream. Everything else, notably any
+/// credentials the agent sends, is dropped.
+const FORWARDED_HEADERS: [&str; 5] = [
+    "content-type",
+    "accept",
+    "anthropic-version",
+    "anthropic-beta",
+    "openai-beta",
+];
+
+#[derive(Debug)]
+pub struct Usage {
+    pub tokens: AtomicU64,
+    pub requests: AtomicU64,
+    max_tokens: u64,
+    max_requests: u64,
+}
+
+impl Usage {
+    pub fn exhausted(&self) -> bool {
+        self.tokens.load(Ordering::Relaxed) >= self.max_tokens
+            || self.requests.load(Ordering::Relaxed) >= self.max_requests
+    }
+}
+
+pub struct Proxy {
+    pub usage: Arc<Usage>,
+    pub phantom_token: String,
+    pub port: u16,
+    server: Arc<tiny_http::Server>,
+}
+
+impl Drop for Proxy {
+    fn drop(&mut self) {
+        self.server.unblock();
+    }
+}
+
+struct Upstream {
+    base_url: String,
+    api_key: String,
+    protocol: LlmProtocol,
+    agent: ureq::Agent,
+}
+
+impl Proxy {
+    pub fn start(
+        bind: SocketAddr,
+        secrets: &LlmSecrets,
+        protocol: LlmProtocol,
+        budget: &Budget,
+    ) -> Result<Proxy> {
+        let server = Arc::new(tiny_http::Server::http(bind).map_err(|e| anyhow!("binding proxy to {bind}: {e}"))?);
+        let port = server.server_addr().to_ip().map_or(bind.port(), |a| a.port());
+        let phantom_token = random_token()?;
+        let usage = Arc::new(Usage {
+            tokens: AtomicU64::new(0),
+            requests: AtomicU64::new(0),
+            max_tokens: budget.max_tokens,
+            max_requests: budget.max_requests,
+        });
+        let upstream = Arc::new(Upstream {
+            base_url: secrets.base_url.trim_end_matches('/').to_owned(),
+            api_key: secrets.api_key.clone(),
+            protocol,
+            agent: ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .timeout_global(Some(Duration::from_secs(15 * 60)))
+                .build()
+                .into(),
+        });
+
+        let accept = Arc::clone(&server);
+        let token = phantom_token.clone();
+        let usage_for_server = Arc::clone(&usage);
+        std::thread::spawn(move || {
+            for request in accept.incoming_requests() {
+                let upstream = Arc::clone(&upstream);
+                let usage = Arc::clone(&usage_for_server);
+                let token = token.clone();
+                std::thread::spawn(move || handle(request, &upstream, &usage, &token));
+            }
+        });
+        log::info!("LLM proxy listening on {bind}");
+        Ok(Proxy {
+            usage,
+            phantom_token,
+            port,
+            server,
+        })
+    }
+}
+
+fn random_token() -> Result<String> {
+    let mut bytes = [0u8; 24];
+    getrandom::fill(&mut bytes).map_err(|e| anyhow!("getting random bytes: {e}"))?;
+    Ok(format!(
+        "msd-phantom-{}",
+        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    ))
+}
+
+fn error_response(status: u16, message: &str) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let body = serde_json::json!({"error": {"message": message, "type": "msd_proxy"}}).to_string();
+    tiny_http::Response::from_string(body)
+        .with_status_code(status)
+        .with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").expect("valid header"))
+}
+
+fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usage>, token: &str) {
+    let respond_error = |request: tiny_http::Request, status: u16, message: &str| {
+        log::warn!("proxy: {status} {message}");
+        let _ = request.respond(error_response(status, message));
+    };
+
+    let authorised = request.headers().iter().any(|h| {
+        let value = h.value.as_str();
+        (h.field.equiv("authorization") && value.strip_prefix("Bearer ") == Some(token))
+            || (h.field.equiv("x-api-key") && value == token)
+    });
+    if !authorised {
+        return respond_error(request, 401, "not authorised");
+    }
+    let path = request.url().split('?').next().unwrap_or("").to_owned();
+    if !ALLOWED_PATHS.contains(&path.as_str()) {
+        return respond_error(request, 403, &format!("path {path} is not allowed"));
+    }
+    // 402 rather than 429: agents retry 429s forever.
+    if usage.exhausted() {
+        return respond_error(request, 402, "this run's LLM budget is spent");
+    }
+    usage.requests.fetch_add(1, Ordering::Relaxed);
+
+    let mut body = Vec::new();
+    if request
+        .as_reader()
+        .take(MAX_REQUEST_BYTES)
+        .read_to_end(&mut body)
+        .is_err()
+    {
+        return respond_error(request, 400, "could not read request body");
+    }
+
+    let url = format!("{}{path}", upstream.base_url);
+    let method = request.method().as_str().to_owned();
+    let mut outbound = ureq::http::Request::builder().method(method.as_str()).uri(&url);
+    for header in request.headers() {
+        let name = header.field.as_str().as_str().to_ascii_lowercase();
+        if FORWARDED_HEADERS.contains(&name.as_str()) {
+            outbound = outbound.header(name, header.value.as_str());
+        }
+    }
+    outbound = outbound.header("accept-encoding", "identity");
+    outbound = match upstream.protocol {
+        LlmProtocol::Openai => outbound.header("authorization", format!("Bearer {}", upstream.api_key)),
+        LlmProtocol::Anthropic => outbound.header("x-api-key", &upstream.api_key),
+    };
+    let outbound = match outbound.body(body) {
+        Ok(outbound) => outbound,
+        Err(e) => return respond_error(request, 400, &format!("bad request: {e}")),
+    };
+    let response = match upstream.agent.run(outbound) {
+        Ok(response) => response,
+        Err(e) => return respond_error(request, 502, &format!("upstream: {e}")),
+    };
+
+    let status = response.status().as_u16();
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/json")
+        .to_owned();
+    log::info!("proxy: {method} {path} -> {status}");
+    let reader = UsageTap::new(
+        response.into_body().into_reader(),
+        Arc::clone(usage),
+        !content_type.contains("event-stream"),
+    );
+    let headers = vec![
+        tiny_http::Header::from_bytes("Content-Type", content_type.as_bytes()).expect("valid header"),
+    ];
+    let _ = request.respond(tiny_http::Response::new(status.into(), headers, reader, None, None));
+}
+
+/// Passes a response through while picking token usage out of it, adding it
+/// to the run's total when the response ends.
+struct UsageTap<R> {
+    inner: R,
+    usage: Arc<Usage>,
+    /// A plain JSON body is parsed whole; an event stream line by line.
+    whole: bool,
+    buffer: Vec<u8>,
+    counts: TokenCounts,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct TokenCounts {
+    input: u64,
+    output: u64,
+    cache: u64,
+}
+
+impl TokenCounts {
+    /// Usage objects repeat (and grow) across stream events, so keep the
+    /// largest of each.
+    fn observe(&mut self, value: &Value) {
+        match value {
+            Value::Object(object) => {
+                for (key, v) in object {
+                    if let Some(n) = v.as_u64() {
+                        match key.as_str() {
+                            "prompt_tokens" | "input_tokens" => self.input = self.input.max(n),
+                            "completion_tokens" | "output_tokens" => self.output = self.output.max(n),
+                            "cache_read_input_tokens" | "cache_creation_input_tokens" => {
+                                self.cache = self.cache.max(n)
+                            }
+                            _ => {}
+                        }
+                    } else {
+                        self.observe(v);
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|v| self.observe(v)),
+            _ => {}
+        }
+    }
+
+    fn total(&self) -> u64 {
+        self.input + self.output + self.cache
+    }
+}
+
+impl<R> UsageTap<R> {
+    fn new(inner: R, usage: Arc<Usage>, whole: bool) -> Self {
+        UsageTap {
+            inner,
+            usage,
+            whole,
+            buffer: Vec::new(),
+            counts: TokenCounts::default(),
+        }
+    }
+
+    fn scan_lines(&mut self) {
+        while let Some(newline) = self.buffer.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = self.buffer.drain(..=newline).collect();
+            let line = String::from_utf8_lossy(&line);
+            let data = line.trim().trim_start_matches("data:").trim();
+            if data.contains("tokens")
+                && let Ok(value) = serde_json::from_str::<Value>(data)
+            {
+                self.counts.observe(&value);
+            }
+        }
+    }
+}
+
+impl<R: Read> Read for UsageTap<R> {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(out)?;
+        if self.buffer.len() < 16 * 1024 * 1024 {
+            self.buffer.extend_from_slice(&out[..n]);
+        }
+        if !self.whole {
+            self.scan_lines();
+        }
+        Ok(n)
+    }
+}
+
+impl<R> Drop for UsageTap<R> {
+    fn drop(&mut self) {
+        if self.whole {
+            if let Ok(value) = serde_json::from_slice::<Value>(&self.buffer) {
+                self.counts.observe(&value);
+            }
+        } else {
+            self.buffer.push(b'\n');
+            self.scan_lines();
+        }
+        let total = self.counts.total();
+        let run_total = self.usage.tokens.fetch_add(total, Ordering::Relaxed) + total;
+        log::info!("proxy: {total} tokens ({run_total} this run)");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn usage() -> Arc<Usage> {
+        Arc::new(Usage {
+            tokens: AtomicU64::new(0),
+            requests: AtomicU64::new(0),
+            max_tokens: 100,
+            max_requests: 10,
+        })
+    }
+
+    #[test]
+    fn counts_anthropic_stream_usage() {
+        let stream = "event: message_start\n\
+            data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":30,\"output_tokens\":1}}}\n\n\
+            event: message_delta\n\
+            data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":12}}\n\n";
+        let usage = usage();
+        let mut tap = UsageTap::new(stream.as_bytes(), Arc::clone(&usage), false);
+        let mut out = String::new();
+        tap.read_to_string(&mut out).unwrap();
+        drop(tap);
+        assert_eq!(out, stream);
+        assert_eq!(usage.tokens.load(Ordering::Relaxed), 42);
+    }
+
+    #[test]
+    fn counts_openai_json_usage() {
+        let body = "{\n  \"usage\": {\n    \"prompt_tokens\": 90,\n    \"completion_tokens\": 20\n  }\n}";
+        let usage = usage();
+        let mut tap = UsageTap::new(body.as_bytes(), Arc::clone(&usage), true);
+        std::io::copy(&mut tap, &mut std::io::sink()).unwrap();
+        drop(tap);
+        assert_eq!(usage.tokens.load(Ordering::Relaxed), 110);
+        assert!(usage.exhausted());
+    }
+
+    #[test]
+    fn rejects_without_the_phantom_token_and_enforces_paths() {
+        let secrets = LlmSecrets {
+            base_url: "http://127.0.0.1:9".into(),
+            api_key: "real-key".into(),
+            model: "m".into(),
+        };
+        let budget = Budget {
+            max_jobs: 1,
+            max_wall_minutes: 1,
+            max_tokens: 10,
+            max_requests: 10,
+            max_failures: 1,
+        };
+        let proxy = Proxy::start("127.0.0.1:0".parse().unwrap(), &secrets, LlmProtocol::Openai, &budget).unwrap();
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let url = |path: &str| format!("http://127.0.0.1:{}{path}", proxy.port);
+        let status = |r: Result<ureq::http::Response<ureq::Body>, ureq::Error>| r.unwrap().status().as_u16();
+
+        assert_eq!(status(agent.post(&url("/chat/completions")).send("{}")), 401);
+        assert_eq!(
+            status(agent.post(&url("/chat/completions")).header("Authorization", "Bearer real-key").send("{}")),
+            401
+        );
+        let bearer = format!("Bearer {}", proxy.phantom_token);
+        assert_eq!(status(agent.get(&url("/admin")).header("Authorization", &bearer).call()), 403);
+        // Allowed, but the upstream is unreachable.
+        assert_eq!(
+            status(agent.post(&url("/chat/completions")).header("Authorization", &bearer).send("{}")),
+            502
+        );
+        proxy.usage.tokens.store(10, Ordering::Relaxed);
+        assert_eq!(
+            status(agent.post(&url("/chat/completions")).header("Authorization", &bearer).send("{}")),
+            402
+        );
+    }
+}
