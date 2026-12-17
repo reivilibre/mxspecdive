@@ -137,6 +137,24 @@ impl Job {
         hash_str(&format!("{:?}", self.inputs))
     }
 
+    /// Which persistent agent memory the job uses: shared by every job of
+    /// the same kind (and implementation, for audits).
+    pub fn memory_scope(&self) -> Option<String> {
+        match (&self.profile, &self.subject) {
+            (Profile::SpecConversion, _) => Some("spec-conversion".to_owned()),
+            (Profile::AmbiguityReview | Profile::SpecAmbiguityReview, _) => {
+                Some("ambiguity-review".to_owned())
+            }
+            (
+                Profile::DivergenceAudit | Profile::SpecDivergenceAudit,
+                Subject::MscImplementation(_, implementation)
+                | Subject::AreaImplementation(_, implementation),
+            ) => Some(format!("divergence-audit/{implementation}")),
+            (Profile::TicketCorrelation, _) => Some("ticket-correlation".to_owned()),
+            _ => None,
+        }
+    }
+
     pub fn provenance(&self, model: &str) -> Provenance {
         Provenance {
             profile: self.profile.name().to_owned(),
@@ -252,6 +270,10 @@ impl Context<'_> {
         mut validate: impl FnMut() -> Result<T, Vec<String>>,
     ) -> Result<T> {
         let key = job.key();
+        let scope = job.memory_scope();
+        if let Some(scope) = &scope {
+            crate::memory::seed(self.store, scope, workspace)?;
+        }
         let outcome = self
             .playpen
             .run_agent(&key, workspace, mounts, prompt, false)?;
@@ -264,7 +286,14 @@ impl Context<'_> {
         let mut attempt = 0;
         loop {
             match validate() {
-                Ok(value) => return Ok(value),
+                Ok(value) => {
+                    // Kept (and committed by `run`) only once the job
+                    // succeeds.
+                    if let Some(scope) = &scope {
+                        crate::memory::collect(self.store, scope, workspace)?;
+                    }
+                    return Ok(value);
+                }
                 Err(problems) if attempt >= self.config.playpen.max_fix_attempts => {
                     bail!(
                         "output still invalid after {attempt} fix-up(s):\n- {}",
@@ -397,7 +426,17 @@ pub fn run(ctx: &mut Context, usage: &Usage) -> Result<()> {
         log::info!("{key}: running");
         done += 1;
         *profile_done += 1;
-        match run_job(ctx, job) {
+        let result = run_job(ctx, job);
+        if let Some(scope) = job.memory_scope() {
+            let rel = crate::memory::path(&scope);
+            if result.is_ok() {
+                ctx.store
+                    .commit(&[&rel], &format!("{rel}: update from {key}"))?;
+            } else {
+                crate::memory::discard(ctx.store, &scope);
+            }
+        }
+        match result {
             Ok(()) => {
                 if failures.job.remove(&key).is_some() {
                     ctx.store.write_toml(FAILURES, &failures)?;
