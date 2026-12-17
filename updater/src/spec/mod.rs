@@ -1,6 +1,7 @@
 //! The matrix-spec checkout: OpenAPI endpoints, event schemas and the Hugo
 //! markdown prose, loaded into one normalised model.
 
+pub mod diff;
 pub mod markdown;
 pub mod resolve;
 pub mod routes;
