@@ -85,3 +85,34 @@ memory stops persisting rather than anything breaking.
 **Chosen:** 8 area ambiguity reviews and 2 area divergence audits per run;
 area audits refresh every 180 days. With six implementations that's roughly
 450 audits, so about seven or eight months for the first pass.
+
+## Where the data schema lives
+
+**Chosen:** the updater's model types are the source of truth. `msd schema`
+prints a JSON Schema of every file kind (committed as
+`schema/data.schema.json`, kept current by a test); the site generates its
+TypeScript types from it and checks every TOML file against it at build time.
+
+## Spec prose pages
+
+**Chosen:** the vision has no route for spec prose, but text changes,
+area reviews and area divergences need a home, so each spec area gets a page
+at `/spec/<document>/<heading>` (e.g.
+`/spec/client-server-api/modules/report_content/intro`). Endpoint and event
+pages link to the areas that place them, and links in the spec's prose are
+rewritten to this site's pages where possible, else to spec.matrix.org.
+
+## Notes in text
+
+**Chosen:** an icon marker at the end of the paragraph holding the anchored
+quote (never inside it, so markdown is never split), linking to the note in
+a list after the text, with a CSS-only peek on hover or focus. Icons: bug for
+tickets, split for divergences, question mark for ambiguities, speech bubble
+for review threads. Proposed text changes show after the paragraph they
+change, struck through and rewritten.
+
+## Search
+
+**Chosen:** Pagefind's Default UI, which can be given the header form's
+`?q=`. Its newer Component UI can't yet. Search needs JavaScript; everything
+else works without it.
