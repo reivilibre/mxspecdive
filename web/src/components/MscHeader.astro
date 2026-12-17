@@ -34,7 +34,7 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
   <nav aria-label="MSC">
     <ul class="plain">
       <li>
-        <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a> ·
+        <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>{" · "}
         <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}
           >Implementation support</a
         >
