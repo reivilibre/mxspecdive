@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { headingId, renderMarkdown } from "./markdown.ts";
+
+test("heading IDs follow Hugo's", () => {
+  assert.equal(headingId("`m.room.member` & friends"), "mroommember--friends");
+  assert.equal(headingId("Room Versions 1.2"), "room-versions-12");
+});
+
+test("renders headings with explicit and automatic IDs", async () => {
+  const html = await renderMarkdown("## Room names {#names}\n\n### Room `topic`\n");
+  assert.match(html, /<h2 id="names">Room names<\/h2>/);
+  assert.match(html, /<h3 id="room-topic">Room <code>topic<\/code><\/h3>/);
+});
+
+test("sanitises HTML and URLs", async () => {
+  const html = await renderMarkdown(
+    'Hi <script>alert(1)</script><b onclick="x()">bold</b> [x](javascript:alert(1))\n',
+  );
+  assert.doesNotMatch(html, /script|onclick|javascript/);
+  assert.match(html, /<b>bold<\/b>/);
+});
+
+test("keeps GFM tables and placeholder tokens", async () => {
+  const html = await renderMarkdown("| a |\n|---|\n| b |\n\nText \uE0000\uE001\n");
+  assert.match(html, /<table>/);
+  assert.match(html, /Text \uE0000\uE001/);
+});
+
+test("rewrites links", async () => {
+  const html = await renderMarkdown("[a](/rooms/#v9) [b](https://example.org)\n", {
+    rewriteHref: (href) => (href.startsWith("/") ? `/spec${href}` : href),
+  });
+  assert.match(html, /href="\/spec\/rooms\/#v9"/);
+  assert.match(html, /href="https:\/\/example.org"/);
+});
