@@ -17,12 +17,15 @@ RUN apt-get update \
 
 # renovate: datasource=github-releases depName=tontinton/maki
 ARG MAKI_VERSION=v0.7.4
-ARG MAKI_SHA256=25b93f56bb3506fa893477effc590bed79f79fadbf4759d0256ce0c6a8d673b9
-RUN curl -fsSL -o /tmp/maki.tar.gz \
-        "https://github.com/tontinton/maki/releases/download/${MAKI_VERSION}/maki-${MAKI_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-    && echo "${MAKI_SHA256}  /tmp/maki.tar.gz" | sha256sum -c - \
-    && tar -xzf /tmp/maki.tar.gz -C /usr/local/bin maki \
-    && rm /tmp/maki.tar.gz \
+# Checked against the release's own checksums, so that Renovate can bump the
+# version alone.
+RUN cd /tmp \
+    && base="https://github.com/tontinton/maki/releases/download/${MAKI_VERSION}" \
+    && asset="maki-${MAKI_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+    && curl -fsSLO "${base}/${asset}" \
+    && curl -fsSL "${base}/sha256sums.txt" | grep " ${asset}\$" | sha256sum -c - \
+    && tar -xzf "${asset}" -C /usr/local/bin maki \
+    && rm "${asset}" \
     && maki --version
 
 RUN useradd --create-home --home-dir /home/user --uid 1000 user
