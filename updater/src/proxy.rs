@@ -1,7 +1,8 @@
 //! The authenticating LLM proxy. The agent in the playpen only ever holds a
 //! random phantom token for this run; the proxy swaps it for the real API key
 //! on the way out, only forwards LLM API calls to the one configured
-//! upstream, and enforces this run's budget (in memory).
+//! upstream, and enforces this run's budget (in memory). It also tags every
+//! request with one session ID per run, which OpenCode Go requires.
 //!
 //! So a prompt-injected agent can't steal the key, can't use the proxy to
 //! reach anything else, and can't run up an unbounded bill.
@@ -70,6 +71,9 @@ struct Upstream {
     base_url: String,
     api_key: String,
     protocol: LlmProtocol,
+    /// Sent as `x-opencode-session`, which OpenCode Go rejects requests
+    /// without. Other providers ignore it.
+    session: String,
     agent: ureq::Agent,
 }
 
@@ -87,7 +91,7 @@ impl Proxy {
             .server_addr()
             .to_ip()
             .map_or(bind.port(), |a| a.port());
-        let phantom_token = random_token()?;
+        let phantom_token = random_id("msd-phantom")?;
         let usage = Arc::new(Usage {
             tokens: AtomicU64::new(0),
             requests: AtomicU64::new(0),
@@ -98,6 +102,7 @@ impl Proxy {
             base_url: secrets.base_url.trim_end_matches('/').to_owned(),
             api_key: secrets.api_key.clone(),
             protocol,
+            session: random_id("msd-session")?,
             agent: ureq::Agent::config_builder()
                 .http_status_as_error(false)
                 .timeout_global(Some(Duration::from_secs(15 * 60)))
@@ -126,11 +131,11 @@ impl Proxy {
     }
 }
 
-fn random_token() -> Result<String> {
+fn random_id(prefix: &str) -> Result<String> {
     let mut bytes = [0u8; 24];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("getting random bytes: {e}"))?;
     Ok(format!(
-        "msd-phantom-{}",
+        "{prefix}-{}",
         bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
     ))
 }
@@ -190,7 +195,9 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
             outbound = outbound.header(name, header.value.as_str());
         }
     }
-    outbound = outbound.header("accept-encoding", "identity");
+    outbound = outbound
+        .header("accept-encoding", "identity")
+        .header("x-opencode-session", &upstream.session);
     outbound = match upstream.protocol {
         LlmProtocol::Openai => {
             outbound.header("authorization", format!("Bearer {}", upstream.api_key))
