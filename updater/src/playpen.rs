@@ -343,15 +343,18 @@ fn container_name(job: &str) -> String {
     format!("msd-{}-{}", slug.trim_matches('-'), std::process::id())
 }
 
-/// Lets the playpen's unprivileged user write the workspace.
+/// Lets the playpen's unprivileged user write the workspace. Best effort:
+/// files the playpen made itself may not be ours to change (when not root),
+/// but are already writable by it.
 fn make_shared(dir: &Path) -> Result<()> {
     let status = Command::new("chmod")
         .args(["-R", "a+rwX"])
         .arg(dir)
+        .stderr(Stdio::null())
         .status()
         .context("running chmod")?;
     if !status.success() {
-        bail!("chmod -R a+rwX {} failed", dir.display());
+        log::debug!("chmod -R a+rwX {} was incomplete", dir.display());
     }
     Ok(())
 }
