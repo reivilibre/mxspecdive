@@ -1,0 +1,64 @@
+{
+  "nodes": {
+    "devflake": {
+      "locked": {
+        "lastModified": 1792455967,
+        "narHash": "sha256-v2+voGR8GuJo8GuK4kWfLKKiw5XiCobtqwt6hkue/Q8=",
+        "ref": "refs/heads/main",
+        "rev": "df266ffb3b31cbc8f8668b1c4413193e9e0c6bb8",
+        "revCount": 11,
+        "type": "git",
+        "url": "https://git.emunest.net/jishin/devflake"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.emunest.net/jishin/devflake"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1797455030,
+        "narHash": "sha256-Hfj9Ae0p9fi2b+O5NY3ohlPrzF4oZhR4WtuWeVP8AvY=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "5d67bbb77f884d1241d78cc7037efa20762c5294",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "devflake": "devflake",
+        "nixpkgs": "nixpkgs",
+        "rust-overlay": "rust-overlay"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797495327,
+        "narHash": "sha256-iaVY4RPGul5aSYu0UtdPH+7OBt6kWplOWlSSPeeyqc0=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "d7247da512f137bc56f529511a0fea50ec0b37b3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

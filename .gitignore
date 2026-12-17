@@ -1,0 +1,5 @@
+/target
+/updater/target
+.direnv/
+node_modules/
+/work/

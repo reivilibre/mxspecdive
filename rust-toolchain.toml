@@ -1,0 +1,4 @@
+[toolchain]
+# Keep in step with devflake/dev.nix and containers/updater/Containerfile.
+channel = "1.100.0"
+components = ["rustc", "cargo", "clippy", "rustfmt"]
