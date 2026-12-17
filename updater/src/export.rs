@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::model::{EndpointEntry, EndpointIndex, EventEntry, EventIndex, SpecMeta};
+use crate::model::{
+    AreaEntry, AreaIndex, EndpointEntry, EndpointIndex, EventEntry, EventIndex, SpecMeta,
+};
 use crate::spec::{Operation, Spec, routes};
 use crate::store::Store;
 
@@ -52,6 +54,22 @@ pub fn export_spec(store: &mut Store, spec: &Spec, commit: &str) -> Result<bool>
         store.write_json(&rel, &event.resolved)?;
         wanted.insert(rel);
     }
+
+    let areas = AreaIndex {
+        area: crate::spec::areas::areas(spec)
+            .into_iter()
+            .map(|a| AreaEntry {
+                dir: a.dir(),
+                endpoints: a.operations.iter().map(|(api, id)| format!("{api}/{id}")).collect(),
+                id: a.id,
+                document: a.document,
+                heading: a.heading,
+                title: a.title,
+                events: a.events,
+            })
+            .collect(),
+    };
+    store.write_toml(&format!("{SPEC_DIR}/areas.toml"), &areas)?;
 
     remove_unwanted(store, &format!("{SPEC_DIR}/operations"), &wanted)?;
     remove_unwanted(store, &format!("{SPEC_DIR}/events"), &wanted)?;

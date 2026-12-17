@@ -5,8 +5,8 @@
 //!
 //! - `sources.toml`: the pinned source repositories; `sources/`: their
 //!   submodules.
-//! - `spec/meta.toml`, `spec/endpoints.toml`, `spec/events.toml`: index of
-//!   the base spec; `spec/operations/<api>/<operationId>.json` and
+//! - `spec/meta.toml`, `spec/endpoints.toml`, `spec/events.toml`,
+//!   `spec/areas.toml`: index of the base spec; `spec/operations/<api>/<operationId>.json` and
 //!   `spec/events/<name>.json` hold resolved schemas (JSON, as TOML has no
 //!   null).
 //! - `msc/<n>/meta.toml`, `text.md`, `threads.toml`: ingested MSC data.
@@ -14,6 +14,9 @@
 //!   against matrix-spec; `overlay.toml`: its semantic diff.
 //! - `msc/<n>/ambiguities.toml`: ambiguity review, with advice.
 //! - `msc/<n>/support/<implementation>.toml`: implementation support.
+//! - `spec-review/<area>/ambiguities.toml` and
+//!   `spec-review/<area>/support/<implementation>.toml`: the same for areas of
+//!   the base spec.
 //! - `divergence/<implementation>/<id>.toml`: divergence notes, never deleted.
 //! - `tickets/<forge>/<owner>/<repo>/<n>.toml`: tickets and correlations.
 //! - `gaps.toml`: what is still missing, to work through.
@@ -107,6 +110,30 @@ pub struct EndpointEntry {
     pub added_in: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_in: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AreaIndex {
+    pub area: Vec<AreaEntry>,
+}
+
+/// A spec area: the unit the base spec is reviewed and audited in.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AreaEntry {
+    pub id: String,
+    pub document: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
+    pub title: String,
+    /// Where its review files are: `spec-review/<document>/<heading>`.
+    pub dir: String,
+    /// `api/operationId` of each endpoint it places.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endpoints: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
