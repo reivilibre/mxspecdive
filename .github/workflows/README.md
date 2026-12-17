@@ -8,6 +8,9 @@
 - `update.yml`: the daily data job, which then calls `deploy.yml`.
 - `deploy.yml`: builds the site from the data repo and uploads it; runs when
   the site changes on `main`, and when called by `update.yml`.
+
+All but `ci.yml` and `build-image.yml` can also be run by hand from the
+Actions tab (or `gh workflow run <file>`).
 - `renovate.yml`: the monthly dependency bump pull request.
 
 ## Secrets
