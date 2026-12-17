@@ -25,3 +25,25 @@ jobs:
       - run: cargo test --locked
         env:
           MSD_TEST_SPEC: ${{ runner.temp }}/matrix-spec
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # The types are generated from the updater's schema.
+      - run: npm run schema-types && git diff --exit-code -- src/data/schema.ts
+      - run: npm test
+      - run: npm run check
