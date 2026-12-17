@@ -236,16 +236,6 @@ fn run_jobs(
         model: secrets.model.clone(),
     };
     jobs::run(&mut ctx)?;
-    log::info!(
-        "LLM usage this run: {} request(s), {} token(s)",
-        proxy
-            .usage
-            .requests
-            .load(std::sync::atomic::Ordering::Relaxed),
-        proxy
-            .usage
-            .tokens
-            .load(std::sync::atomic::Ordering::Relaxed)
-    );
+    log::info!("LLM usage this run: {}", proxy.usage.tally());
     Ok(())
 }

@@ -17,6 +17,7 @@ pub mod spec_review;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
@@ -25,13 +26,16 @@ use serde::de::DeserializeOwned;
 use crate::config::Config;
 use crate::hashing::{days_since, hash_str, now_rfc3339};
 use crate::model::{Failure, Failures, MscMeta, Provenance, PullState};
-use crate::playpen::{Mount, Playpen};
+use crate::playpen::{AgentOutcome, Mount, Playpen};
 use crate::proxy::Usage;
 use crate::spec::Spec;
 use crate::spec::areas::Area;
 use crate::store::Store;
 
 pub const FAILURES: &str = "state/failures.toml";
+
+/// How often a running agent's LLM usage is logged.
+const ROUND_UP_EVERY: Duration = Duration::from_secs(60);
 
 /// Prepended to every profile's prompt.
 const COMMON_PROMPT: &str = include_str!("../../prompts/common.md");
@@ -276,9 +280,7 @@ impl Context<'_> {
         if let Some(scope) = &scope {
             crate::memory::seed(self.store, scope, workspace)?;
         }
-        let outcome = self
-            .playpen
-            .run_agent(&key, workspace, mounts, prompt, false)?;
+        let outcome = self.call_agent(&key, workspace, mounts, prompt, false)?;
         if !outcome.success {
             bail!(
                 "agent failed: {}",
@@ -310,9 +312,7 @@ impl Context<'_> {
                          then finish:\n\n- {}\n",
                         problems.join("\n- ")
                     );
-                    let outcome = self
-                        .playpen
-                        .run_agent(&key, workspace, mounts, &fix, true)?;
+                    let outcome = self.call_agent(&key, workspace, mounts, &fix, true)?;
                     if !outcome.success {
                         bail!(
                             "agent failed during fix-up: {}",
@@ -322,6 +322,39 @@ impl Context<'_> {
                 }
             }
         }
+    }
+
+    /// Runs the agent once, rounding up its LLM usage every minute and when
+    /// it ends.
+    fn call_agent(
+        &self,
+        key: &str,
+        workspace: &Path,
+        mounts: &[Mount],
+        prompt: &str,
+        continue_session: bool,
+    ) -> Result<AgentOutcome> {
+        let usage = self.usage;
+        let start = usage.tally();
+        let round_up = |state: &str| {
+            log::info!("{key}: agent {state}: {}", usage.tally().since(&start));
+        };
+        let (done, finished) = mpsc::channel::<()>();
+        let outcome = std::thread::scope(|scope| {
+            let round_up = &round_up;
+            scope.spawn(move || {
+                while finished.recv_timeout(ROUND_UP_EVERY) == Err(RecvTimeoutError::Timeout) {
+                    round_up("so far");
+                }
+            });
+            let outcome = self
+                .playpen
+                .run_agent(key, workspace, mounts, prompt, continue_session);
+            drop(done);
+            outcome
+        });
+        round_up("done");
+        outcome
     }
 }
 
