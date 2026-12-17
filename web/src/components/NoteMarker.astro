@@ -1,0 +1,20 @@
+---
+// A marker in text for a note listed further down: a link to it, with a
+// peek at its title on hover or focus.
+import { noteSummary, type NumberedNote } from "../data/site.ts";
+import NoteIcon from "./NoteIcon.astro";
+
+interface Props {
+  numbered: NumberedNote;
+}
+
+const { note, id } = Astro.props.numbered;
+const { label, title } = noteSummary(note);
+---
+
+<span class="note-ref" data-note-kind={note.kind} data-pagefind-ignore
+  ><a href={`#${id}`} aria-describedby={`${id}-peek`}
+    ><NoteIcon kind={note.kind} /><span class="visually-hidden">{label}</span></a
+  ><span class="peek" role="tooltip" id={`${id}-peek`}><strong>{label}:</strong> {title}</span
+  ></span
+>

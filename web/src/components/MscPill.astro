@@ -1,0 +1,16 @@
+---
+import { site } from "../data/site.ts";
+
+interface Props {
+  number: number;
+  /** Shown before the number: "proposed by", ... */
+  prefix?: string;
+}
+
+const { number, prefix } = Astro.props;
+const msc = site().data.mscs.get(number);
+---
+
+<a class="pill msc" href={`/msc/${number}/`} title={msc?.meta.title}
+  >{prefix && <>{prefix} </>}MSC{number}</a
+>

@@ -1,0 +1,23 @@
+---
+// LLM advice always looks the same and carries the same disclaimer, which
+// is ours: the LLM never writes it.
+import Lightbulb from "@lucide/astro/icons/lightbulb";
+
+import type { Advice } from "../data/schema.ts";
+import Markdown from "./Markdown.astro";
+
+interface Props {
+  advice: Advice;
+}
+
+const { advice } = Astro.props;
+---
+
+<aside class="advice" aria-label="Advice">
+  <p class="advice-label"><Lightbulb aria-hidden="true" /> Advice</p>
+  <Markdown text={advice.text} />
+  <p class="disclaimer">
+    Written by an LLM to help implementations agree while the text is unclear. It is only advice:
+    it is not part of the specification or of any proposal.
+  </p>
+</aside>

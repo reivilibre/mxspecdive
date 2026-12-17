@@ -1,0 +1,22 @@
+---
+import Bug from "@lucide/astro/icons/bug";
+import CircleQuestionMark from "@lucide/astro/icons/circle-question-mark";
+import MessageSquare from "@lucide/astro/icons/message-square";
+import Split from "@lucide/astro/icons/split";
+
+import type { Note } from "../data/site.ts";
+
+interface Props {
+  kind: Note["kind"];
+}
+
+const icons = {
+  ambiguity: CircleQuestionMark,
+  divergence: Split,
+  ticket: Bug,
+  thread: MessageSquare,
+};
+const Icon = icons[Astro.props.kind];
+---
+
+<Icon aria-hidden="true" />

@@ -1,0 +1,13 @@
+---
+import { renderMarkdown } from "../lib/markdown.ts";
+
+interface Props {
+  text: string;
+  rewriteHref?: ((href: string) => string) | undefined;
+}
+
+const { text, rewriteHref } = Astro.props;
+const html = await renderMarkdown(text, rewriteHref === undefined ? {} : { rewriteHref });
+---
+
+<Fragment set:html={html} />

@@ -1,0 +1,32 @@
+---
+import type { NumberedNote } from "../data/site.ts";
+import NoteBody from "./NoteBody.astro";
+import NoteIcon from "./NoteIcon.astro";
+
+interface Props {
+  notes: NumberedNote[];
+  heading?: string;
+}
+
+const { notes, heading = "Notes" } = Astro.props;
+---
+
+{
+  notes.length > 0 && (
+    <section aria-label={heading}>
+      <h3>{heading}</h3>
+      <ol class="notes">
+        {notes.map(({ note, id }) => (
+          <li id={id} data-note-kind={note.kind}>
+            <span class="note-icon">
+              <NoteIcon kind={note.kind} />
+            </span>
+            <div>
+              <NoteBody note={note} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}

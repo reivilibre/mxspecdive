@@ -568,3 +568,41 @@ export function site(): Site {
   cached ??= build(data());
   return cached;
 }
+
+/** A note as listed on a page, with the ID its markers link to. */
+export interface NumberedNote {
+  note: Note;
+  id: string;
+}
+
+export function numbered(notes: Note[], prefix: string): NumberedNote[] {
+  return notes.map((note, i) => ({ note, id: `${prefix}note-${i + 1}` }));
+}
+
+/** A short label and title, for markers and lists. */
+export function noteSummary(note: Note): { label: string; title: string } {
+  switch (note.kind) {
+    case "ambiguity":
+      return {
+        label: note.ambiguity.resolved === true ? "Resolved ambiguity" : "Ambiguity",
+        title: note.ambiguity.title,
+      };
+    case "divergence":
+      return {
+        label: `${note.divergence.fixed_in ? "Fixed divergence" : "Divergence"} in ${note.implementation}`,
+        title: note.divergence.title,
+      };
+    case "ticket":
+      return {
+        label: `Ticket ${note.ticket.repository}#${note.ticket.number}`,
+        title: note.ticket.title,
+      };
+    case "thread": {
+      const line = note.thread.excerpt.trim().split("\n")[0] ?? "";
+      return {
+        label: `Review thread by ${note.thread.author}`,
+        title: line.length > 120 ? `${line.slice(0, 119)}…` : line,
+      };
+    }
+  }
+}

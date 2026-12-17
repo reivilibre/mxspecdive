@@ -1,0 +1,21 @@
+---
+interface Props {
+  version: string;
+  changed?: boolean;
+}
+
+const { version, changed = false } = Astro.props;
+const v = version.replace(/^v/, "");
+---
+
+{
+  changed ? (
+    <span class="pill" title={`Changed in spec version ${v}`}>
+      changed in v{v}
+    </span>
+  ) : (
+    <span class="pill" title={`Added in spec version ${v}`}>
+      spec v{v}+
+    </span>
+  )
+}

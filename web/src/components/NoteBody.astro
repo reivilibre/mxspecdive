@@ -1,0 +1,111 @@
+---
+import { noteSummary, site, type Note } from "../data/site.ts";
+import Advice from "./Advice.astro";
+import Markdown from "./Markdown.astro";
+import MscPill from "./MscPill.astro";
+
+interface Props {
+  note: Note;
+}
+
+const { note } = Astro.props;
+const s = site();
+const { label, title } = noteSummary(note);
+
+function codeHref(implementation: string, commit: string, path: string, line?: number): string | undefined {
+  const source = s.data.sources.find((x) => x.id === implementation);
+  if (source === undefined || !source.repository.startsWith("https://github.com/")) {
+    return undefined;
+  }
+  const repo = source.repository.replace(/\.git$/, "");
+  return `${repo}/blob/${commit}/${path}${line === undefined ? "" : `#L${line}`}`;
+}
+
+function shortCommit(commit: string): string {
+  return commit.slice(0, 10);
+}
+---
+
+<p class="note-meta">{label}</p>
+{
+  note.kind === "ambiguity" && (
+    <div class:list={{ resolved: note.ambiguity.resolved === true }}>
+      <p class="note-title">
+        {title}{" "}
+        <span class="pills">
+          <span class="pill">{note.ambiguity.category.replace(/-/g, " ")}</span>
+          <span class:list={["pill", { warn: note.ambiguity.severity !== "low" }]}>
+            {note.ambiguity.severity}
+          </span>
+          {"msc" in note.from && <MscPill number={note.from.msc} />}
+          {"area" in note.from && (
+            <a class="pill" href={s.areaRoute(note.from.area)}>
+              {note.from.area.title}
+            </a>
+          )}
+        </span>
+      </p>
+      <Markdown text={note.ambiguity.description} />
+      <Advice advice={note.ambiguity.advice} />
+    </div>
+  )
+}
+{
+  note.kind === "divergence" && (
+    <div>
+      <p class="note-title">
+        {title}{" "}
+        <span class="pills">
+          <span class:list={["pill", { warn: note.divergence.severity !== "low" }]}>
+            {note.divergence.severity}
+          </span>
+          {note.divergence.msc !== undefined && <MscPill number={note.divergence.msc} />}
+          {note.divergence.fixed_in ? (
+            <span class="pill ok">fixed in {note.divergence.fixed_in.version ?? shortCommit(note.divergence.fixed_in.commit)}</span>
+          ) : (
+            <span class="pill removed">open</span>
+          )}
+        </span>
+      </p>
+      <Markdown text={note.divergence.description} />
+      <p class="note-meta">
+        Found in {note.divergence.found_in.version ?? shortCommit(note.divergence.found_in.commit)}
+        {(note.divergence.code ?? []).map((c) => {
+          const href = codeHref(note.divergence.implementation, note.divergence.found_in.commit, c.path, c.line);
+          const text = `${c.path}${c.line === undefined ? "" : `:${c.line}`}`;
+          return (
+            <>
+              {" · "}
+              {href ? <a href={href}><code>{text}</code></a> : <code>{text}</code>}
+            </>
+          );
+        })}
+      </p>
+    </div>
+  )
+}
+{
+  note.kind === "ticket" && (
+    <div>
+      <p class="note-title">
+        <a href={note.ticket.url}>{title}</a>{" "}
+        <span class:list={["pill", { ok: note.ticket.state !== "open" }]}>{note.ticket.state}</span>
+      </p>
+      <p>{note.link.reason}</p>
+      {note.ticket.correlation?.summary && <Markdown text={note.ticket.correlation.summary} />}
+    </div>
+  )
+}
+{
+  note.kind === "thread" && (
+    <div>
+      <Markdown text={note.thread.excerpt} />
+      <p class="note-meta">
+        <a href={note.thread.url}>
+          {note.thread.comment_count} comment{note.thread.comment_count === 1 ? "" : "s"} on GitHub
+        </a>
+        {note.thread.outdated === true && " · on an outdated line"}
+      </p>
+    </div>
+  )
+}
