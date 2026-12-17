@@ -3,6 +3,9 @@
 //! fill in what can't be derived deterministically.
 
 mod config;
+mod git;
+mod hashing;
+mod store;
 
 use std::path::PathBuf;
 
