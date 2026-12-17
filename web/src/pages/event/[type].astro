@@ -1,0 +1,82 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import Markdown from "../../components/Markdown.astro";
+import MscPill from "../../components/MscPill.astro";
+import NoteList from "../../components/NoteList.astro";
+import SchemaTable from "../../components/SchemaTable.astro";
+import VersionPill from "../../components/VersionPill.astro";
+import { numbered, site, type EventPage } from "../../data/site.ts";
+import Base from "../../layouts/Base.astro";
+
+export const getStaticPaths = (() =>
+  [...site().eventPages.values()].map((page) => ({
+    params: { type: page.eventType },
+    props: { page },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  page: EventPage;
+}
+
+const { page } = Astro.props;
+const s = site();
+const rewriteHref = (href: string) => s.specHref(href, "");
+const pageNotes = numbered(page.notes, "type-");
+---
+
+<Base title={page.eventType}>
+  <h1><code>{page.eventType}</code></h1>
+  {
+    page.areas.length > 0 && (
+      <p>
+        In the spec:{" "}
+        {page.areas.map((a, i) => (
+          <>
+            {i > 0 && ", "}
+            <a href={s.areaRoute(a)}>{a.title}</a>
+          </>
+        ))}
+      </p>
+    )
+  }
+  {
+    page.variants.length > 1 && (
+      <nav aria-label="Variants">
+        <ul class="plain">
+          {page.variants.map((v) => (
+            <li>
+              <a href={`#${v.name}`}>
+                <code>{v.variant ?? page.eventType}</code>
+              </a>
+              {v.addedBy !== undefined && <MscPill number={v.addedBy} />}
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )
+  }
+  {
+    page.variants.map((v) => {
+      const notes = numbered(v.notes, `${v.name}-`);
+      const added = v.schema["x-addedInMatrixVersion"];
+      return (
+        <article class:list={["operation", { proposed: v.addedBy !== undefined }]} id={v.name}>
+          <h2>
+            <code>{v.variant ?? page.eventType}</code>
+            {v.schema.title && <span class="lede"> {v.schema.title}</span>}
+          </h2>
+          <p class="pills">
+            {v.addedBy !== undefined && <MscPill number={v.addedBy} prefix="proposed by" />}
+            {v.removedBy.map((n) => <MscPill number={n} prefix="removed by" />)}
+            {added !== undefined && <VersionPill version={added} />}
+          </p>
+          {v.schema.description && <Markdown text={v.schema.description} rewriteHref={rewriteHref} />}
+          <SchemaTable schema={v.schema} pointer="" changes={v.changes} notes={notes} rewriteHref={rewriteHref} />
+          <NoteList notes={notes} />
+        </article>
+      );
+    })
+  }
+  <NoteList notes={pageNotes} heading={`Notes on ${page.eventType}`} />
+</Base>

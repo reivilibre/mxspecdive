@@ -1,0 +1,27 @@
+---
+import MscPill from "../../components/MscPill.astro";
+import { site } from "../../data/site.ts";
+import Base from "../../layouts/Base.astro";
+
+const pages = [...site().eventPages.values()].sort((a, b) => a.eventType.localeCompare(b.eventType));
+---
+
+<Base title="Events">
+  <h1>Events</h1>
+  <p class="lede">Every event type in the spec, and every event type an included MSC proposes.</p>
+  <ul class="plain columns">
+    {
+      pages.map((p) => {
+        const proposed = p.variants.every((v) => v.addedBy !== undefined) ? p.variants[0]?.addedBy : undefined;
+        return (
+          <li>
+            <a href={`/event/${p.eventType}/`}>
+              <code>{p.eventType}</code>
+            </a>
+            {proposed !== undefined && <MscPill number={proposed} />}
+          </li>
+        );
+      })
+    }
+  </ul>
+</Base>
