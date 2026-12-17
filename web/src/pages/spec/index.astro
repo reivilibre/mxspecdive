@@ -1,0 +1,43 @@
+---
+import { documentKey, site } from "../../data/site.ts";
+import Base from "../../layouts/Base.astro";
+
+const s = site();
+const documents = [...new Set(s.data.areas.map((a) => a.document))];
+---
+
+<Base title="Spec">
+  <h1>Spec</h1>
+  <p class="lede">
+    The specification's prose, split into areas, with MSCs' proposed changes and notes shown in
+    place.
+  </p>
+  {
+    documents.map((document) => {
+      const areas = s.documentAreas(document);
+      return (
+        <section>
+          <h2 id={documentKey(document).replace(/\//g, "-")}>{areas[0]?.title}</h2>
+          <p class="lede">
+            <code>{documentKey(document)}</code>
+          </p>
+          {areas.length > 1 && (
+            <ul class="columns">
+              {areas.map((a) => (
+                <li>
+                  <a href={s.areaRoute(a)}>{a.title}</a>
+                  {s.areaTextChanges(a).length > 0 && <span class="pill msc">MSC changes</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {areas.length === 1 && (
+            <p>
+              <a href={s.areaRoute(areas[0]!)}>Read</a>
+            </p>
+          )}
+        </section>
+      );
+    })
+  }
+</Base>
