@@ -7,6 +7,7 @@ mod config;
 mod export;
 mod git;
 mod hashing;
+mod http;
 mod model;
 mod spec;
 mod store;
