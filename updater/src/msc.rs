@@ -1,0 +1,285 @@
+//! MSC ingestion: metadata from the forge, full text from the fetched pull
+//! request heads, and open review threads anchored to the text they discuss.
+
+use anyhow::{Context, Result};
+
+use crate::anchor::{self, TextAnchor};
+use crate::config::Config;
+use crate::forge::{Forges, Issue, ReviewThread};
+use crate::git::{git, git_ok, show_file};
+use crate::hashing::hash_str;
+use crate::http::{is_rate_limited, truncate};
+use crate::model::{Cursors, MscMeta, PullState, Thread, Threads};
+use crate::spec::markdown;
+use crate::store::Store;
+
+pub const CURSORS: &str = "state/cursors.toml";
+
+pub fn dir(number: u32) -> String {
+    format!("msc/{number}")
+}
+
+pub fn text_path(number: u32) -> String {
+    format!("msc/{number}/text.md")
+}
+
+pub fn meta_path(number: u32) -> String {
+    format!("msc/{number}/meta.toml")
+}
+
+/// Fetches MSCs updated since the last run and refreshes their files, one
+/// commit per MSC.
+pub fn ingest(store: &mut Store, config: &Config, forges: &mut Forges) -> Result<()> {
+    let repo = &config.mscs.source.repo;
+    let mut cursors: Cursors = store.read_toml(CURSORS)?.unwrap_or_default();
+    let key = repo.storage_key();
+    let cursor = cursors.repository.get(&key).cloned().unwrap_or_default();
+
+    let listing = match forges.for_repo(repo).issues_since(
+        repo,
+        cursor.issues_since.as_deref(),
+        cursor.etag.as_deref(),
+        config.mscs.max_pages_per_run,
+    ) {
+        Ok(Some(listing)) => listing,
+        Ok(None) => {
+            log::info!("no MSC changes since {:?}", cursor.issues_since);
+            return Ok(());
+        }
+        Err(e) if is_rate_limited(&e) => {
+            log::warn!("{e}");
+            return Ok(());
+        }
+        Err(e) => return Err(e),
+    };
+    log::info!("{} MSC pull request(s) updated", listing.issues.len());
+
+    for issue in listing.issues.iter().filter(|i| i.is_pull_request) {
+        match ingest_one(store, config, forges, issue) {
+            Ok(()) => {}
+            Err(e) if is_rate_limited(&e) => {
+                log::warn!("{e}");
+                return Ok(());
+            }
+            Err(e) => log::error!("MSC pull request #{}: {e:#}", issue.number),
+        }
+    }
+
+    let entry = cursors.repository.entry(key).or_default();
+    entry.issues_since = listing.cursor;
+    // The ETag only describes a complete listing from this cursor.
+    entry.etag = if listing.incomplete { None } else { listing.etag };
+    store.write_toml(CURSORS, &cursors)?;
+    store.commit(&[CURSORS], "state: advance MSC cursor")?;
+    Ok(())
+}
+
+fn ingest_one(store: &mut Store, config: &Config, forges: &mut Forges, issue: &Issue) -> Result<()> {
+    let checkout = store.path(&config.mscs.source.path);
+    let pull_ref = format!("refs/remotes/pr/{}", issue.number);
+    let head_commit = git_ok(&checkout, &["rev-parse", "--verify", "-q", &pull_ref])
+        .map(|s| s.trim().to_owned());
+    let base_ref = format!("refs/remotes/origin/{}", config.mscs.source.branch);
+    let proposal_path = head_commit
+        .as_ref()
+        .and_then(|_| find_proposal(&checkout, &base_ref, &pull_ref, issue.number));
+    let Some(number) = msc_number(&issue.title).or_else(|| {
+        proposal_path
+            .as_deref()
+            .and_then(|p| leading_number(p.trim_start_matches("proposals/")))
+    }) else {
+        log::debug!("#{} is not an MSC: {}", issue.number, issue.title);
+        return Ok(());
+    };
+
+    let text = match (&head_commit, &proposal_path) {
+        (Some(commit), Some(path)) => show_file(&checkout, commit, path),
+        _ => None,
+    };
+    let exclusion_reason = if issue.state == PullState::Closed {
+        Some("closed without merging".to_owned())
+    } else if number <= config.mscs.min_number {
+        Some(format!("MSC number not above {}", config.mscs.min_number))
+    } else {
+        None
+    };
+    let meta = MscMeta {
+        number,
+        title: issue.title.clone(),
+        url: issue.url.clone(),
+        author: issue.author.clone(),
+        state: issue.state,
+        labels: issue.labels.clone(),
+        created_at: issue.created_at.clone(),
+        updated_at: issue.updated_at.clone(),
+        pull_request: issue.number as u32,
+        head_commit: head_commit.clone(),
+        proposal_path: proposal_path.clone(),
+        text_hash: text.as_deref().map(hash_str),
+        included: exclusion_reason.is_none(),
+        exclusion_reason,
+    };
+    store.write_toml(&meta_path(number), &meta)?;
+    if let Some(text) = &text {
+        store.write_text(&text_path(number), text)?;
+    }
+
+    let threads_path = format!("{}/threads.toml", dir(number));
+    if meta.included && issue.state == PullState::Open {
+        let threads = forges
+            .for_repo(&config.mscs.source.repo)
+            .open_review_threads(&config.mscs.source.repo, issue.number)?;
+        let threads = Threads {
+            thread: threads
+                .iter()
+                .map(|t| thread(&checkout, &meta, text.as_deref(), t))
+                .collect(),
+        };
+        if threads.thread.is_empty() {
+            store.remove(&threads_path)?;
+        } else {
+            store.write_toml(&threads_path, &threads)?;
+        }
+    } else {
+        store.remove(&threads_path)?;
+    }
+
+    store.commit(&[&dir(number)], &format!("msc/{number}: refresh metadata and text"))?;
+    Ok(())
+}
+
+/// The proposal file a pull request adds or changes.
+fn find_proposal(checkout: &std::path::Path, base_ref: &str, pull_ref: &str, number: u64) -> Option<String> {
+    let merge_base = git_ok(checkout, &["merge-base", base_ref, pull_ref])?;
+    let changed = git(
+        checkout,
+        &[
+            "diff",
+            "--name-only",
+            "--diff-filter=AMR",
+            merge_base.trim(),
+            pull_ref,
+            "--",
+            "proposals/",
+        ],
+    )
+    .ok()?;
+    let files: Vec<&str> = changed.lines().filter(|f| f.ends_with(".md")).collect();
+    let prefix = format!("proposals/{number}");
+    files
+        .iter()
+        .find(|f| f.starts_with(&prefix))
+        .or(files.first())
+        .map(|f| (*f).to_owned())
+}
+
+/// The number in a title like `MSC4186: Simplified Sliding Sync`.
+pub fn msc_number(title: &str) -> Option<u32> {
+    let upper = title.to_ascii_uppercase();
+    let mut search = upper.as_str();
+    while let Some(i) = search.find("MSC") {
+        let rest = search[i + 3..].trim_start_matches([' ', '-', '#']);
+        if let Some(n) = leading_number(rest) {
+            return Some(n);
+        }
+        search = &search[i + 3..];
+    }
+    None
+}
+
+fn leading_number(text: &str) -> Option<u32> {
+    let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+fn thread(checkout: &std::path::Path, meta: &MscMeta, text: Option<&str>, thread: &ReviewThread) -> Thread {
+    Thread {
+        id: thread.id.clone(),
+        url: thread.url.clone(),
+        author: thread.author.clone(),
+        created_at: thread.created_at.clone(),
+        comment_count: thread.comment_count,
+        excerpt: truncate(&thread.body, 280),
+        outdated: thread.outdated,
+        anchor: text.and_then(|text| thread_anchor(checkout, meta, text, thread)),
+    }
+}
+
+/// Turns a thread's diff line into a quote selector on the MSC text.
+fn thread_anchor(
+    checkout: &std::path::Path,
+    meta: &MscMeta,
+    text: &str,
+    thread: &ReviewThread,
+) -> Option<TextAnchor> {
+    if meta.proposal_path.as_deref() != Some(thread.path.as_str()) {
+        return None;
+    }
+    let document = text_path(meta.number);
+    if let Some(line) = thread.line {
+        let (start, end) = line_range(text, line)?;
+        return Some(with_heading(text, anchor::quote(&document, text, start, end)));
+    }
+    // Outdated: quote the line as it was, then find it in today's text.
+    let original = show_file(checkout, thread.original_commit.as_deref()?, &thread.path)?;
+    let (start, end) = line_range(&original, thread.original_line?)?;
+    let mut quoted = anchor::quote(&document, &original, start, end);
+    anchor::reattach(text, &mut quoted);
+    Some(with_heading(text, quoted))
+}
+
+fn with_heading(text: &str, mut anchor: TextAnchor) -> TextAnchor {
+    if !anchor.orphaned {
+        anchor.heading = markdown::heading_at(text, anchor.start);
+    }
+    anchor
+}
+
+/// Byte range of 1-based `line`, without its newline; `None` if blank.
+fn line_range(text: &str, line: u32) -> Option<(usize, usize)> {
+    let mut start = 0;
+    for _ in 1..line {
+        start += text[start..].find('\n')? + 1;
+    }
+    let end = text[start..].find('\n').map_or(text.len(), |i| start + i);
+    (!text[start..end].trim().is_empty()).then_some((start, end))
+}
+
+/// The included MSCs, by number.
+pub fn included(store: &Store) -> Result<Vec<MscMeta>> {
+    let mut out = Vec::new();
+    for name in store.list_dir("msc")? {
+        let Ok(number) = name.parse::<u32>() else {
+            continue;
+        };
+        let meta: MscMeta = store
+            .read_toml(&meta_path(number))?
+            .with_context(|| format!("msc/{number} has no meta.toml"))?;
+        if meta.included {
+            out.push(meta);
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_msc_numbers_in_titles() {
+        assert_eq!(msc_number("MSC4186: Simplified Sliding Sync"), Some(4186));
+        assert_eq!(msc_number("[WIP] msc 2716 - Images"), Some(2716));
+        assert_eq!(msc_number("MSC-3061: thing"), Some(3061));
+        assert_eq!(msc_number("Update the MSC process"), None);
+    }
+
+    #[test]
+    fn line_ranges() {
+        let text = "one\ntwo\n\nfour";
+        assert_eq!(line_range(text, 2).map(|(s, e)| &text[s..e]), Some("two"));
+        assert_eq!(line_range(text, 3), None);
+        assert_eq!(line_range(text, 4).map(|(s, e)| &text[s..e]), Some("four"));
+        assert_eq!(line_range(text, 9), None);
+    }
+}
