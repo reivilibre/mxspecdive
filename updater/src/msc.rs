@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use crate::anchor::{self, TextAnchor};
 use crate::config::{Config, MscConfig};
 use crate::forge::{Forges, Issue, ReviewThread};
-use crate::git::{git, git_ok, show_file};
+use crate::git::{git_ok, show_file};
 use crate::hashing::hash_str;
 use crate::http::{is_rate_limited, truncate};
 use crate::model::{Cursors, MscMeta, PullState, Thread, Threads};
@@ -93,18 +93,16 @@ fn ingest_one(
     let pull_ref = format!("refs/remotes/pr/{}", issue.number);
     let head_commit =
         git_ok(&checkout, &["rev-parse", "--verify", "-q", &pull_ref]).map(|s| s.trim().to_owned());
-    let base_ref = format!("refs/remotes/origin/{}", config.mscs.source.branch);
-    let proposal_path = head_commit
-        .as_ref()
-        .and_then(|_| find_proposal(&checkout, &base_ref, &pull_ref, issue.number));
-    let Some(number) = msc_number(&issue.title).or_else(|| {
-        proposal_path
-            .as_deref()
-            .and_then(|p| leading_number(p.trim_start_matches("proposals/")))
-    }) else {
+    let pull_request = issue.number as u32;
+    let proposal_path = head_commit.as_deref().and_then(|commit| {
+        let listing = git_ok(&checkout, &["ls-tree", "--name-only", commit, "proposals/"])?;
+        proposal_file(pull_request, &listing.lines().collect::<Vec<_>>())
+    });
+    if !introduces_msc(pull_request, &issue.title, proposal_path.as_deref()) {
         log::debug!("#{} is not an MSC: {}", issue.number, issue.title);
         return Ok(());
-    };
+    }
+    let number = pull_request;
 
     let text = match (&head_commit, &proposal_path) {
         (Some(commit), Some(path)) => show_file(&checkout, commit, path),
@@ -120,7 +118,7 @@ fn ingest_one(
         labels: issue.labels.clone(),
         created_at: issue.created_at.clone(),
         updated_at: issue.updated_at.clone(),
-        pull_request: issue.number as u32,
+        pull_request,
         head_commit: head_commit.clone(),
         proposal_path: proposal_path.clone(),
         text_hash: text.as_deref().map(hash_str),
@@ -159,33 +157,31 @@ fn ingest_one(
     Ok(())
 }
 
-/// The proposal file a pull request adds or changes.
-fn find_proposal(
-    checkout: &std::path::Path,
-    base_ref: &str,
-    pull_ref: &str,
-    number: u64,
-) -> Option<String> {
-    let merge_base = git_ok(checkout, &["merge-base", base_ref, pull_ref])?;
-    let changed = git(
-        checkout,
-        &[
-            "diff",
-            "--name-only",
-            "--diff-filter=AMR",
-            merge_base.trim(),
-            pull_ref,
-            "--",
-            "proposals/",
-        ],
-    )
-    .ok()?;
-    let files: Vec<&str> = changed.lines().filter(|f| f.ends_with(".md")).collect();
-    let prefix = format!("proposals/{number}");
+/// Whether a pull request introduces an MSC. An MSC's number is by definition
+/// that of the pull request introducing it, but not every pull request is an
+/// MSC: amendments and spec changes name one in their title without being it.
+fn introduces_msc(pull_request: u32, title: &str, proposal_path: Option<&str>) -> bool {
+    proposal_path.is_some() || msc_number(title) == Some(pull_request)
+}
+
+/// MSC `number`'s proposal file among `files`: `proposals/{number}-*.md`,
+/// occasionally with an `msc` prefix.
+fn proposal_file(number: u32, files: &[&str]) -> Option<String> {
+    if number == 0 {
+        return None;
+    }
     files
         .iter()
-        .find(|f| f.starts_with(&prefix))
-        .or(files.first())
+        .find(|f| {
+            let Some(name) = f.strip_prefix("proposals/") else {
+                return false;
+            };
+            let name = match name.get(..3) {
+                Some(prefix) if prefix.eq_ignore_ascii_case("msc") => &name[3..],
+                _ => name,
+            };
+            !name.contains('/') && name.ends_with(".md") && leading_number(name) == Some(number)
+        })
         .map(|f| (*f).to_owned())
 }
 
@@ -369,8 +365,7 @@ mod tests {
             Some("proposals/3667-enforce-integer-power-levels.md")
         );
         assert_eq!(
-            proposal_file(3667, &["proposals/msc3667-enforce-integer-power-levels.md"])
-                .as_deref(),
+            proposal_file(3667, &["proposals/msc3667-enforce-integer-power-levels.md"]).as_deref(),
             Some("proposals/msc3667-enforce-integer-power-levels.md")
         );
         // Only the MSC's own file, never another proposal or the template.
@@ -382,13 +377,25 @@ mod tests {
     #[test]
     fn only_the_pull_request_numbered_after_an_msc_introduces_it() {
         let proposal = Some("proposals/4186-simplified-sliding-sync.md");
-        assert!(introduces_msc(4186, "MSC4186: Simplified Sliding Sync", proposal));
+        assert!(introduces_msc(
+            4186,
+            "MSC4186: Simplified Sliding Sync",
+            proposal
+        ));
         assert!(introduces_msc(4186, "Simplified Sliding Sync", proposal));
-        assert!(introduces_msc(4186, "MSC4186: Simplified Sliding Sync", None));
+        assert!(introduces_msc(
+            4186,
+            "MSC4186: Simplified Sliding Sync",
+            None
+        ));
         // Amendments and spec PRs name an MSC without being it.
         assert!(!introduces_msc(3299, "Update MSC3083 with a note", None));
         assert!(!introduces_msc(2546, "Spec soft-logout per MSC1466", None));
-        assert!(!introduces_msc(3365, "Fix two links on the CS API page", None));
+        assert!(!introduces_msc(
+            3365,
+            "Fix two links on the CS API page",
+            None
+        ));
     }
 
     #[test]
