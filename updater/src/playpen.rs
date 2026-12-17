@@ -146,6 +146,9 @@ impl Playpen {
             "--read-only",
             "--tmpfs",
             "/tmp:rw,exec,size=2g",
+            // The root is read-only; the user's home is scratch space.
+            "--tmpfs",
+            "/home/user:rw,exec,size=2g,mode=1777",
             "--cap-drop",
             "ALL",
             "--security-opt",
@@ -156,12 +159,6 @@ impl Playpen {
             &self.config.pids_limit.to_string(),
             "--workdir",
             WORKSPACE,
-            "--env",
-            "HOME=/tmp/home",
-            "--env",
-            "XDG_CACHE_HOME=/tmp/cache",
-            "--env",
-            "XDG_DATA_HOME=/tmp/data",
         ]
         .into_iter()
         .map(str::to_owned)
