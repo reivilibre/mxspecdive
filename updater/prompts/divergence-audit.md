@@ -29,9 +29,9 @@ note = "What this shows."
 
 # One per way the implementation diverges from the MSC.
 [[divergence]]
-# Must start with "msc{{number}}-", then a lowercase hyphenated slug. Keep the
+# Must start with "{{prefix}}", then a lowercase hyphenated slug. Keep the
 # IDs of earlier divergences.
-id = "msc{{number}}-ignores-limit"
+id = "{{prefix}}ignores-limit"
 title = "Doesn't enforce the 255-byte limit"
 description = "How the implementation differs from the MSC, and the effect."
 # One of: low, medium, high.
