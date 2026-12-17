@@ -14,6 +14,7 @@ mod msc;
 mod overlay;
 mod playpen;
 mod proxy;
+mod reanchor;
 mod sources;
 mod spec;
 mod store;
