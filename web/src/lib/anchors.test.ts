@@ -65,3 +65,12 @@ test("markers after headings and code get a paragraph of their own", () => {
   ]);
   assert.equal(text, "## Heading {#h}\n\n[h]\n\n```json\n{\n\n  \"a\": 1\n}\n```\n\n[c]\n\nAfter.\n");
 });
+
+test("block placements get paragraphs of their own after the block", () => {
+  const start = TEXT.indexOf("Clients");
+  const { text } = placeMarkers(TEXT, [
+    { quote: quote(TEXT, start, start + 7), token: "[box]", block: true },
+    { quote: quote(TEXT, start, start + 7), token: "[a]" },
+  ]);
+  assert.match(text, /Clients SHOULD display the name\. \[a\]\n\n\[box\]\n/);
+});
