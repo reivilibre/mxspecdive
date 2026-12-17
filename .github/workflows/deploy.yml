@@ -1,5 +1,6 @@
 # Builds the static site from this repo's web/ and the data repo, then
 # uploads it as a zstd-compressed tarball to the static hosting endpoint.
+# Runs when the site changes on main, and is called by the daily update.
 name: Deploy site
 
 on:
@@ -9,11 +10,8 @@ on:
     branches: [main]
     paths:
       - web/**
+      - schema/**
       - .github/workflows/deploy.yml
-
-concurrency:
-  group: deploy-site
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -22,6 +20,10 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # On the job, so that it also holds when called from the daily update.
+    concurrency:
+      group: deploy-site
+      cancel-in-progress: true
     container:
       image: ghcr.io/${{ github.repository_owner }}/mxspecdive-web-builder:main
       credentials:
@@ -47,6 +49,8 @@ jobs:
 
       - name: Build
         working-directory: web
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
         # Not `github.workspace`: in a job container that is the host's path.
         run: |
           npm ci
