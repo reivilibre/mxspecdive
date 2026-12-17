@@ -125,29 +125,27 @@ fn ingest_one(
         included: exclusion_reason.is_none(),
         exclusion_reason,
     };
+    // Fetched before writing anything, so a failure leaves no partial update.
+    let threads = if meta.included && issue.state == PullState::Open {
+        forges
+            .for_repo(&config.mscs.source.repo)
+            .open_review_threads(&config.mscs.source.repo, issue.number)?
+            .iter()
+            .map(|t| thread(&checkout, &meta, text.as_deref(), t))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     store.write_toml(&meta_path(number), &meta)?;
     if let Some(text) = &text {
         store.write_text(&text_path(number), text)?;
     }
-
     let threads_path = format!("{}/threads.toml", dir(number));
-    if meta.included && issue.state == PullState::Open {
-        let threads = forges
-            .for_repo(&config.mscs.source.repo)
-            .open_review_threads(&config.mscs.source.repo, issue.number)?;
-        let threads = Threads {
-            thread: threads
-                .iter()
-                .map(|t| thread(&checkout, &meta, text.as_deref(), t))
-                .collect(),
-        };
-        if threads.thread.is_empty() {
-            store.remove(&threads_path)?;
-        } else {
-            store.write_toml(&threads_path, &threads)?;
-        }
-    } else {
+    if threads.is_empty() {
         store.remove(&threads_path)?;
+    } else {
+        store.write_toml(&threads_path, &Threads { thread: threads })?;
     }
 
     store.commit(
