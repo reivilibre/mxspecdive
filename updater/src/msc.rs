@@ -357,6 +357,41 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_proposal_file_numbered_after_the_pull_request() {
+        let files = [
+            "proposals/0000-proposal-template.md",
+            "proposals/1543-qr_code_key_verification.md",
+            "proposals/36670-not-this-one.md",
+            "proposals/3667-enforce-integer-power-levels.md",
+        ];
+        assert_eq!(
+            proposal_file(3667, &files).as_deref(),
+            Some("proposals/3667-enforce-integer-power-levels.md")
+        );
+        assert_eq!(
+            proposal_file(3667, &["proposals/msc3667-enforce-integer-power-levels.md"])
+                .as_deref(),
+            Some("proposals/msc3667-enforce-integer-power-levels.md")
+        );
+        // Only the MSC's own file, never another proposal or the template.
+        assert_eq!(proposal_file(3365, &files), None);
+        assert_eq!(proposal_file(0, &files), None);
+        assert_eq!(proposal_file(4000, &["proposals/4000-images.png"]), None);
+    }
+
+    #[test]
+    fn only_the_pull_request_numbered_after_an_msc_introduces_it() {
+        let proposal = Some("proposals/4186-simplified-sliding-sync.md");
+        assert!(introduces_msc(4186, "MSC4186: Simplified Sliding Sync", proposal));
+        assert!(introduces_msc(4186, "Simplified Sliding Sync", proposal));
+        assert!(introduces_msc(4186, "MSC4186: Simplified Sliding Sync", None));
+        // Amendments and spec PRs name an MSC without being it.
+        assert!(!introduces_msc(3299, "Update MSC3083 with a note", None));
+        assert!(!introduces_msc(2546, "Spec soft-logout per MSC1466", None));
+        assert!(!introduces_msc(3365, "Fix two links on the CS API page", None));
+    }
+
+    #[test]
     fn line_ranges() {
         let text = "one\ntwo\n\nfour";
         assert_eq!(line_range(text, 2).map(|(s, e)| &text[s..e]), Some("two"));
