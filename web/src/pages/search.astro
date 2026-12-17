@@ -1,0 +1,26 @@
+---
+// Pagefind's UI needs JavaScript; without it, the rest of the site is still
+// browsable from the indexes.
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Search" indexed={false}>
+  <h1>Search</h1>
+  <link href="/pagefind/pagefind-ui.css" rel="stylesheet" />
+  <div id="search"></div>
+  <noscript>
+    <p>
+      Search needs JavaScript. Without it, browse the <a href="/api/">API</a>,
+      <a href="/event/">events</a>, <a href="/msc/">MSCs</a> or <a href="/spec/">spec</a>, or try a short
+      form such as <a href="/api/sync/"><code>/api/sync</code></a>.
+    </p>
+  </noscript>
+  <script is:inline src="/pagefind/pagefind-ui.js"></script>
+  <script is:inline>
+    const ui = new PagefindUI({ element: "#search", showSubResults: true, showImages: false });
+    const query = new URLSearchParams(location.search).get("q");
+    if (query) {
+      ui.triggerSearch(query);
+    }
+  </script>
+</Base>
