@@ -86,7 +86,7 @@ impl Checkout {
 }
 
 /// Re-applies conversions whose base is out of date, and recomputes overlays
-/// whose patch changed. One commit per MSC.
+/// whose patch changed. One commit for the lot: neither needs the LLM.
 pub fn refresh_all(
     store: &mut Store,
     config: &Config,
@@ -94,6 +94,9 @@ pub fn refresh_all(
     base_commit: &str,
 ) -> Result<()> {
     let source = store.path(&config.spec.path);
+    let short = &base_commit[..12];
+    let mut changed = Vec::new();
+    let (mut rebases, mut recomputes) = (0, 0);
     for meta in msc::included(store)? {
         let number = meta.number;
         let Some(mut conversion) = store.read_toml::<Conversion>(&conversion_path(number))? else {
@@ -101,7 +104,7 @@ pub fn refresh_all(
         };
         let patch = store.read_text(&patch_path(number))?.unwrap_or_default();
 
-        let mut message = None;
+        let mut dirty = false;
         if conversion.base_commit != base_commit {
             match rebase(&source, &patch, base_commit) {
                 Ok(rebased) => {
@@ -113,10 +116,8 @@ pub fn refresh_all(
                         .insert("base".into(), base_commit.to_owned());
                     store.write_text(&patch_path(number), &rebased)?;
                     store.write_toml(&conversion_path(number), &conversion)?;
-                    message = Some(format!(
-                        "msc/{number}: rebase conversion onto {}",
-                        &base_commit[..12]
-                    ));
+                    rebases += 1;
+                    dirty = true;
                 }
                 Err(e) => {
                     // Left stale: the conversion profile will redo it.
@@ -135,15 +136,23 @@ pub fn refresh_all(
             match compute(&source, base, base_commit, number, &patch) {
                 Ok(overlay) => {
                     store.write_toml(&overlay_path(number), &overlay)?;
-                    message.get_or_insert_with(|| format!("msc/{number}: recompute overlay"));
+                    recomputes += 1;
+                    dirty = true;
                 }
                 Err(e) => log::error!("msc/{number}: computing overlay: {e:#}"),
             }
         }
-        if let Some(message) = message {
-            store.commit(&[&msc::dir(number)], &message)?;
+        if dirty {
+            changed.push(msc::dir(number));
         }
     }
+    let paths: Vec<&str> = changed.iter().map(String::as_str).collect();
+    store.commit(
+        &paths,
+        &format!(
+            "msc: rebase {rebases} conversion(s) onto {short}, recompute {recomputes} overlay(s)"
+        ),
+    )?;
     Ok(())
 }
 
