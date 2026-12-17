@@ -1,0 +1,82 @@
+//! `gaps.toml`: one structured list of everything still missing or uncertain
+//! — unconverted MSCs, open ambiguities, failing jobs, orphaned anchors —
+//! so that there's a list to work through.
+
+use anyhow::Result;
+
+use crate::config::Config;
+use crate::jobs::FAILURES;
+use crate::model::{Ambiguities, Conversion, Failures, Gap, Gaps};
+use crate::msc;
+use crate::overlay::conversion_path;
+use crate::reanchor::{anchored_files, for_each_anchor};
+use crate::store::Store;
+
+pub const PATH: &str = "gaps.toml";
+
+pub fn refresh(store: &mut Store, _config: &Config, spec_commit: &str) -> Result<()> {
+    let mut gaps = Vec::new();
+    let mut gap = |subject: String, kind: &str, detail: String| {
+        gaps.push(Gap {
+            subject,
+            kind: kind.to_owned(),
+            detail,
+        })
+    };
+
+    for meta in msc::included(store)? {
+        let subject = msc::dir(meta.number);
+        if meta.text_hash.is_none() {
+            gap(subject.clone(), "no-proposal-text", "no proposal file found in the pull request".into());
+            continue;
+        }
+        match store.read_toml::<Conversion>(&conversion_path(meta.number))? {
+            None => gap(subject.clone(), "not-converted", "no spec conversion yet".into()),
+            Some(conversion) => {
+                if conversion.base_commit != spec_commit {
+                    gap(
+                        subject.clone(),
+                        "conversion-outdated",
+                        format!("patch is against {} and needs redoing", &conversion.base_commit[..12]),
+                    );
+                }
+                for note in conversion.notes {
+                    gap(subject.clone(), "conversion-note", note);
+                }
+            }
+        }
+        match store.read_toml::<Ambiguities>(&crate::jobs::ambiguity::path(meta.number))? {
+            None => gap(subject.clone(), "not-reviewed", "no ambiguity review yet".into()),
+            Some(review) => {
+                for ambiguity in review.ambiguity.iter().filter(|a| !a.resolved) {
+                    gap(
+                        format!("{subject}#{}", ambiguity.id),
+                        "open-ambiguity",
+                        ambiguity.title.clone(),
+                    );
+                }
+            }
+        }
+    }
+
+    let failures: Failures = store.read_toml(FAILURES)?.unwrap_or_default();
+    for (job, failure) in failures.job {
+        gap(job, "job-failing", format!("{} failure(s): {}", failure.count, failure.last_error));
+    }
+
+    for rel in anchored_files(store)? {
+        let mut orphans = 0;
+        for_each_anchor(store, &rel, |anchor| {
+            orphans += usize::from(anchor.orphaned);
+            false
+        })?;
+        if orphans > 0 {
+            gap(rel, "orphaned-anchors", format!("{orphans} anchor(s) no longer found in their text"));
+        }
+    }
+
+    gaps.sort();
+    store.write_toml(PATH, &Gaps { gap: gaps })?;
+    store.commit(&[PATH], "gaps: refresh")?;
+    Ok(())
+}
