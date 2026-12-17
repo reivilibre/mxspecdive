@@ -1,0 +1,373 @@
+/* Site layout and the few things Oat doesn't style: pills, note markers,
+ * advice, proposed changes and schema tables. Colours come from Oat's
+ * theme, which follows the system's light or dark mode. */
+
+:root {
+  --msc: light-dark(#6d28d9, #c4b5fd);
+  --advice: light-dark(#0369a1, #7dd3fc);
+  --inserted: light-dark(#15803d, #86efac);
+  --removed: light-dark(#b91c1c, #fca5a5);
+  --measure: 72rem;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.skip {
+  position: absolute;
+  left: -100vw;
+}
+.skip:focus {
+  left: var(--space-2);
+  top: var(--space-2);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+header.site,
+main,
+footer.site {
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+header.site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border);
+
+  .brand {
+    font-weight: var(--font-semibold);
+    text-decoration: none;
+    color: var(--foreground);
+  }
+
+  nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  nav a[aria-current="page"] {
+    font-weight: var(--font-semibold);
+  }
+
+  .search {
+    margin-inline-start: auto;
+  }
+}
+
+main {
+  flex: 1;
+  padding-block: var(--space-6);
+}
+
+footer.site {
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-7);
+}
+
+h1 code,
+h2 code {
+  font-size: 0.9em;
+}
+
+.lede {
+  color: var(--muted-foreground);
+}
+
+/* Pills: MSCs, spec and room versions, states. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: var(--text-8);
+  font-weight: var(--font-medium);
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: middle;
+  text-decoration: none;
+  color: var(--muted-foreground);
+
+  &.msc {
+    color: var(--msc);
+    border-color: color-mix(in srgb, var(--msc) 50%, transparent);
+  }
+  &.deprecated,
+  &.removed {
+    color: var(--removed);
+    border-color: color-mix(in srgb, var(--removed) 50%, transparent);
+  }
+  &.ok {
+    color: var(--success);
+    border-color: color-mix(in srgb, var(--success) 50%, transparent);
+  }
+  &.warn {
+    color: var(--warning);
+    border-color: color-mix(in srgb, var(--warning) 50%, transparent);
+  }
+}
+
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  vertical-align: middle;
+}
+
+/* Note markers in text: a link to the note, with a peek on hover/focus. */
+.note-ref {
+  position: relative;
+  display: inline-block;
+
+  > a {
+    display: inline-flex;
+    vertical-align: super;
+    padding: 0 1px;
+    color: var(--muted-foreground);
+  }
+  > a:hover,
+  > a:focus-visible {
+    color: var(--foreground);
+  }
+  svg {
+    width: 0.85em;
+    height: 0.85em;
+  }
+
+  .peek {
+    display: none;
+    position: absolute;
+    z-index: var(--z-dropdown);
+    top: 100%;
+    left: 0;
+    width: max-content;
+    max-width: min(24rem, 80vw);
+    padding: var(--space-2) var(--space-3);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-medium);
+    box-shadow: var(--shadow-medium);
+    font-size: var(--text-7);
+    font-weight: var(--font-normal);
+  }
+  &:hover .peek,
+  &:focus-within .peek {
+    display: block;
+  }
+}
+
+[data-note-kind="ambiguity"] {
+  --note: var(--warning);
+}
+[data-note-kind="divergence"] {
+  --note: var(--danger);
+}
+[data-note-kind="ticket"] {
+  --note: var(--msc);
+}
+[data-note-kind="thread"] {
+  --note: var(--advice);
+}
+.note-ref > a,
+.note-icon {
+  color: var(--note, currentColor);
+}
+
+/* The notes listed under a section. */
+ol.notes {
+  padding-inline-start: 0;
+  list-style: none;
+
+  > li {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--border);
+    scroll-margin-top: var(--space-6);
+  }
+  > li:target {
+    background: var(--faint);
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .note-icon svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .note-title {
+    font-weight: var(--font-semibold);
+  }
+  .note-meta {
+    color: var(--muted-foreground);
+    font-size: var(--text-7);
+  }
+  .resolved {
+    opacity: 0.6;
+  }
+}
+
+/* LLM advice: always the same look and the same disclaimer. */
+.advice {
+  margin-block: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--advice);
+  background: color-mix(in srgb, var(--advice) 8%, transparent);
+  border-radius: var(--radius-small);
+
+  .advice-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-weight: var(--font-semibold);
+    color: var(--advice);
+    font-size: var(--text-7);
+  }
+  .advice-label svg {
+    width: 1em;
+    height: 1em;
+  }
+  .disclaimer {
+    margin: var(--space-1) 0 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-8);
+  }
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+/* Proposed changes to prose. */
+.proposal {
+  margin-block: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--msc);
+  background: color-mix(in srgb, var(--msc) 6%, transparent);
+
+  > header {
+    font-size: var(--text-7);
+    color: var(--muted-foreground);
+  }
+  ins {
+    text-decoration: none;
+  }
+  ins > :first-child,
+  del > :first-child {
+    margin-top: var(--space-1);
+  }
+  del {
+    color: var(--muted-foreground);
+  }
+}
+
+/* Endpoint and schema views. */
+.operation {
+  margin-block: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--border);
+
+  &.proposed {
+    border-top-color: var(--msc);
+  }
+}
+
+.method {
+  display: inline-block;
+  min-width: 4.5em;
+  font-family: var(--font-mono);
+  font-weight: var(--font-semibold);
+}
+
+table.schema {
+  width: 100%;
+  font-size: var(--text-7);
+
+  td,
+  th {
+    vertical-align: top;
+  }
+  td:first-child {
+    white-space: nowrap;
+  }
+  .depth-1 td:first-child {
+    padding-inline-start: 1.5rem;
+  }
+  .depth-2 td:first-child {
+    padding-inline-start: 3rem;
+  }
+  .depth-3 td:first-child,
+  .depth-4 td:first-child,
+  .depth-5 td:first-child,
+  .depth-6 td:first-child {
+    padding-inline-start: 4.5rem;
+  }
+  .required {
+    color: var(--danger);
+  }
+  .constraints {
+    color: var(--muted-foreground);
+  }
+  tr.added {
+    background: color-mix(in srgb, var(--inserted) 8%, transparent);
+  }
+  .description > :first-child {
+    margin-top: 0;
+  }
+  .description > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+.change-list {
+  font-size: var(--text-7);
+
+  code {
+    word-break: break-all;
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+ul.plain {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+ul.columns {
+  columns: 16rem;
+}
+
+.prose {
+  max-width: 48rem;
+}
+
+.prose pre,
+.operation pre {
+  overflow-x: auto;
+}

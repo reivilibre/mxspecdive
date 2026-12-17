@@ -1,0 +1,71 @@
+---
+import "@knadh/oat/oat.min.css";
+import "../styles/site.css";
+
+import { site } from "../data/site.ts";
+
+interface Props {
+  title: string;
+  description?: string | undefined;
+  /** Whether Pagefind indexes the page; disambiguation pages aren't. */
+  indexed?: boolean;
+}
+
+const { title, description, indexed = true } = Astro.props;
+const { data } = site();
+const spec = data.sources.find((s) => s.kind === "spec");
+const nav = [
+  ["/api/", "API"],
+  ["/event/", "Events"],
+  ["/msc/", "MSCs"],
+  ["/spec/", "Spec"],
+  ["/gaps/", "Gaps"],
+];
+const current = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title} · Matrix Spec Dive</title>
+    {description && <meta name="description" content={description} />}
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site">
+      <a class="brand" href="/">Matrix Spec Dive</a>
+      <nav aria-label="Site">
+        <ul>
+          {
+            nav.map(([href, label]) => (
+              <li>
+                <a href={href} aria-current={current.startsWith(href!) ? "page" : undefined}>
+                  {label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+      <form class="search" action="/search/" method="get" role="search">
+        <label for="site-search" class="visually-hidden">Search</label>
+        <input id="site-search" type="search" name="q" placeholder="Search" />
+      </form>
+    </header>
+    <main id="main" data-pagefind-body={indexed ? "" : undefined}>
+      <slot />
+    </main>
+    <footer class="site">
+      <p>
+        Built from matrix-spec at
+        <a href={`https://github.com/matrix-org/matrix-spec/commit/${data.specCommit}`}
+          ><code>{data.specCommit.slice(0, 12)}</code></a
+        >{spec?.version && <> ({spec.version})</>}. Not the official specification: see
+        <a href="https://spec.matrix.org/">spec.matrix.org</a>.
+      </p>
+    </footer>
+  </body>
+</html>
