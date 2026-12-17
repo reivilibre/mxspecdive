@@ -70,18 +70,155 @@ pub struct Match {
 
 /// Builds an anchor quoting `text[start..end]`.
 pub fn quote(document: &str, text: &str, start: usize, end: usize) -> TextAnchor {
-    todo!()
+    TextAnchor {
+        document: document.to_owned(),
+        heading: None,
+        prefix: tail_chars(&text[..start], CONTEXT_CHARS).to_owned(),
+        exact: text[start..end].to_owned(),
+        suffix: head_chars(&text[end..], CONTEXT_CHARS).to_owned(),
+        start,
+        orphaned: false,
+    }
 }
 
 /// Finds an anchor's quote in `text`, exactly if possible, else fuzzily.
 pub fn locate(text: &str, anchor: &TextAnchor) -> Option<Match> {
-    todo!()
+    if anchor.exact.is_empty() {
+        return None;
+    }
+    let exact_hits: Vec<usize> = text.match_indices(&anchor.exact).map(|(i, _)| i).collect();
+    if !exact_hits.is_empty() {
+        let len = anchor.exact.len();
+        let best = exact_hits
+            .into_iter()
+            .map(|start| (start, rank(text, anchor, start, start + len, 1.0)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))?;
+        return Some(Match {
+            start: best.0,
+            end: best.0 + len,
+            score: 1.0,
+        });
+    }
+    locate_fuzzy(text, anchor)
+}
+
+fn locate_fuzzy(text: &str, anchor: &TextAnchor) -> Option<Match> {
+    let exact_chars = anchor.exact.chars().count();
+    if exact_chars < MIN_FUZZY_CHARS {
+        return None;
+    }
+    let mut words = anchor.exact.split_whitespace();
+    let first = words.next()?;
+    let last = words.next_back().unwrap_or(first);
+
+    // Candidate windows run from an occurrence of the first word to the end
+    // of an occurrence of the last, at a plausible length; failing that, from
+    // the first word at the original length.
+    let starts: Vec<usize> = text.match_indices(first).map(|(i, _)| i).collect();
+    let ends: Vec<usize> = text
+        .match_indices(last)
+        .map(|(i, _)| i + last.len())
+        .collect();
+    let min_len = anchor.exact.len() * 7 / 10;
+    let max_len = anchor.exact.len() * 14 / 10;
+    let mut windows = Vec::new();
+    for &start in &starts {
+        let before = windows.len();
+        for &end in &ends {
+            if end > start && (min_len..=max_len).contains(&(end - start)) {
+                windows.push((start, end));
+            }
+        }
+        if windows.len() == before {
+            windows.push((start, floor_char_boundary(text, start + anchor.exact.len())));
+        }
+    }
+    for &end in &ends {
+        if !starts.iter().any(|&s| s < end && end - s <= max_len) {
+            let start = ceil_char_boundary(text, end.saturating_sub(anchor.exact.len()));
+            windows.push((start, end));
+        }
+    }
+
+    windows
+        .into_iter()
+        .take(2000)
+        .filter_map(|(start, end)| {
+            let similarity = strsim::normalized_levenshtein(&anchor.exact, &text[start..end]);
+            (similarity >= FUZZY_THRESHOLD).then(|| Match {
+                start,
+                end,
+                score: similarity,
+            })
+        })
+        .max_by(|a, b| {
+            rank(text, anchor, a.start, a.end, a.score)
+                .total_cmp(&rank(text, anchor, b.start, b.end, b.score))
+        })
+}
+
+/// Orders candidate matches: quote similarity first, then how well the
+/// surrounding context agrees, then closeness to the position hint.
+fn rank(text: &str, anchor: &TextAnchor, start: usize, end: usize, similarity: f64) -> f64 {
+    let prefix = tail_chars(&text[..start], CONTEXT_CHARS);
+    let suffix = head_chars(&text[end..], CONTEXT_CHARS);
+    let context = (strsim::normalized_levenshtein(prefix, &anchor.prefix)
+        + strsim::normalized_levenshtein(suffix, &anchor.suffix))
+        / 2.0;
+    let distance = start.abs_diff(anchor.start) as f64;
+    let closeness = 1.0 / (1.0 + distance / 1000.0);
+    similarity * 10.0 + context + closeness * 0.01
 }
 
 /// Re-attaches `anchor` to `text`, refreshing its context and position.
 /// Returns whether anything changed; marks it orphaned if it can't be found.
 pub fn reattach(text: &str, anchor: &mut TextAnchor) -> bool {
-    todo!()
+    match locate(text, anchor) {
+        Some(found) => {
+            let mut fresh = quote(&anchor.document, text, found.start, found.end);
+            fresh.heading = anchor.heading.clone();
+            let changed = fresh != *anchor;
+            *anchor = fresh;
+            changed
+        }
+        None => {
+            let changed = !anchor.orphaned;
+            anchor.orphaned = true;
+            changed
+        }
+    }
+}
+
+fn tail_chars(text: &str, count: usize) -> &str {
+    match text.char_indices().rev().nth(count.saturating_sub(1)) {
+        Some((i, _)) if count > 0 => &text[i..],
+        _ if count == 0 => "",
+        _ => text,
+    }
+}
+
+fn head_chars(text: &str, count: usize) -> &str {
+    match text.char_indices().nth(count) {
+        Some((i, _)) => &text[..i],
+        None => text,
+    }
+}
+
+fn floor_char_boundary(text: &str, mut index: usize) -> usize {
+    if index >= text.len() {
+        return text.len();
+    }
+    while !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
+fn ceil_char_boundary(text: &str, mut index: usize) -> usize {
+    while index < text.len() && !text.is_char_boundary(index) {
+        index += 1;
+    }
+    index
 }
 
 #[cfg(test)]
