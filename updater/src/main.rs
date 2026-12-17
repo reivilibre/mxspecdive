@@ -14,6 +14,7 @@ mod msc;
 mod sources;
 mod spec;
 mod store;
+mod tickets;
 
 use std::path::PathBuf;
 
