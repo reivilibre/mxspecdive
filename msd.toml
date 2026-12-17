@@ -1,0 +1,107 @@
+# Configuration for the `msd` updater. Secrets (LLM endpoint, key and model,
+# forge tokens) come from the environment instead; see
+# .github/workflows/README.md.
+
+[http]
+request_delay_ms = 1500
+user_agent = "mxspecdive-updater (+https://github.com/reivilibre/mxspecdive)"
+
+[spec]
+forge = "github"
+slug = "matrix-org/matrix-spec"
+branch = "main"
+path = "sources/matrix-spec"
+
+[mscs]
+forge = "github"
+slug = "matrix-org/matrix-spec-proposals"
+branch = "main"
+path = "sources/matrix-spec-proposals"
+min_number = 2000
+fcp_labels = ["proposed-final-comment-period", "final-comment-period"]
+max_pages_per_run = 20
+
+[tickets]
+max_pages_per_run = 10
+max_body_chars = 8000
+
+[[implementation]]
+id = "synapse"
+name = "Synapse"
+kind = "homeserver"
+forge = "github"
+slug = "element-hq/synapse"
+branch = "develop"
+path = "sources/impl/synapse"
+
+[[implementation]]
+id = "matrix-rust-sdk"
+name = "Matrix Rust SDK"
+kind = "client-sdk"
+forge = "github"
+slug = "matrix-org/matrix-rust-sdk"
+branch = "main"
+path = "sources/impl/matrix-rust-sdk"
+
+[[implementation]]
+id = "matrix-js-sdk"
+name = "Matrix JS SDK"
+kind = "client-sdk"
+forge = "github"
+slug = "matrix-org/matrix-js-sdk"
+branch = "develop"
+path = "sources/impl/matrix-js-sdk"
+
+[[implementation]]
+id = "element-web"
+name = "Element Web"
+kind = "client"
+forge = "github"
+slug = "element-hq/element-web"
+branch = "develop"
+path = "sources/impl/element-web"
+
+[[implementation]]
+id = "element-x-android"
+name = "Element X Android"
+kind = "client"
+forge = "github"
+slug = "element-hq/element-x-android"
+branch = "develop"
+path = "sources/impl/element-x-android"
+
+[[implementation]]
+id = "element-x-ios"
+name = "Element X iOS"
+kind = "client"
+forge = "github"
+slug = "element-hq/element-x-ios"
+branch = "develop"
+path = "sources/impl/element-x-ios"
+
+[playpen]
+engine = "docker"
+image = "ghcr.io/reivilibre/mxspecdive-playpen:main"
+network = "internal"
+network_name = "msd-playpen"
+memory = "4g"
+pids_limit = 1024
+timeout_minutes = 30
+max_turns = 80
+max_fix_attempts = 2
+
+[llm]
+protocol = "openai"
+proxy_port = 8787
+proxy_host = "msd-proxy"
+
+[budget]
+max_jobs = 40
+max_wall_minutes = 240
+max_tokens = 20_000_000
+max_requests = 4000
+max_failures = 3
+
+[data]
+push_every_commits = 10
+audit_refresh_days = 30
