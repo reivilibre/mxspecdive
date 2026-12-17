@@ -241,8 +241,6 @@ pub struct Ambiguity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SupportStatus {
-    /// Not looked at by the LLM: the code never mentions the MSC.
-    NotMentioned,
     Unknown,
     None,
     Partial,
@@ -251,6 +249,8 @@ pub enum SupportStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Only written for implementations whose code mentions the MSC; no file
+/// means no mention.
 pub struct Support {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
