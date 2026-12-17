@@ -30,6 +30,11 @@ pub fn meta_path(number: u32) -> String {
 /// Fetches MSCs updated since the last run and refreshes their files, one
 /// commit per MSC.
 pub fn ingest(store: &mut Store, config: &Config, forges: &mut Forges) -> Result<()> {
+    ingest_updates(store, config, forges)?;
+    reclassify(store, config)
+}
+
+fn ingest_updates(store: &mut Store, config: &Config, forges: &mut Forges) -> Result<()> {
     let repo = &config.mscs.source.repo;
     let mut cursors: Cursors = store.read_toml(CURSORS)?.unwrap_or_default();
     let key = repo.storage_key();
@@ -288,6 +293,40 @@ pub fn exclusion_reason(
     }
 }
 
+/// Re-applies the inclusion rules to every stored MSC, so that changes to
+/// the configuration (overrides, `min_number`) take effect without waiting
+/// for each MSC to be updated upstream. One commit for the lot.
+fn reclassify(store: &mut Store, config: &Config) -> Result<()> {
+    let mut changed = Vec::new();
+    for name in store.list_dir("msc")? {
+        let Ok(number) = name.parse::<u32>() else {
+            continue;
+        };
+        let Some(mut meta) = store.read_toml::<MscMeta>(&meta_path(number))? else {
+            continue;
+        };
+        let reason = exclusion_reason(&config.mscs, number, meta.state, &meta.labels);
+        if reason == meta.exclusion_reason {
+            continue;
+        }
+        meta.included = reason.is_none();
+        meta.exclusion_reason = reason;
+        store.write_toml(&meta_path(number), &meta)?;
+        if !meta.included {
+            store.remove(&format!("{}/threads.toml", dir(number)))?;
+        }
+        changed.push(dir(number));
+    }
+    if !changed.is_empty() {
+        let paths: Vec<&str> = changed.iter().map(String::as_str).collect();
+        store.commit(
+            &paths,
+            &format!("msc: re-apply inclusion rules to {} MSC(s)", changed.len()),
+        )?;
+    }
+    Ok(())
+}
+
 /// The included MSCs, by number.
 pub fn included(store: &Store) -> Result<Vec<MscMeta>> {
     let mut out = Vec::new();
@@ -347,9 +386,15 @@ mod tests {
         let config = msc_config(vec![4001], vec![4002]);
         let open = PullState::Open;
         let merged = PullState::Merged;
-        assert_eq!(exclusion_reason(&config, 4000, open, &labels(&["proposal"])), None);
+        assert_eq!(
+            exclusion_reason(&config, 4000, open, &labels(&["proposal"])),
+            None
+        );
         // The MSC's own PR merging (after FCP) isn't being in the spec.
-        assert_eq!(exclusion_reason(&config, 4000, merged, &labels(&["spec-pr-missing"])), None);
+        assert_eq!(
+            exclusion_reason(&config, 4000, merged, &labels(&["spec-pr-missing"])),
+            None
+        );
         assert!(exclusion_reason(&config, 4000, PullState::Closed, &[]).is_some());
         assert!(exclusion_reason(&config, 1999, open, &[]).is_some());
 
@@ -357,6 +402,9 @@ mod tests {
         assert!(in_spec.contains("in the spec"), "{in_spec}");
         // Overrides win over the label, either way.
         assert!(exclusion_reason(&config, 4001, merged, &labels(&["spec-pr-in-review"])).is_some());
-        assert_eq!(exclusion_reason(&config, 4002, merged, &labels(&["merged"])), None);
+        assert_eq!(
+            exclusion_reason(&config, 4002, merged, &labels(&["merged"])),
+            None
+        );
     }
 }
