@@ -9,6 +9,7 @@ use anyhow::Result;
 use crate::config::{Config, SourceRepo};
 use crate::forge::Forges;
 use crate::git::{git, git_ok, head_commit};
+use crate::model::{SourceEntry, SourceIndex};
 use crate::store::Store;
 
 /// Brings every source up to date with its branch, one commit per source.
@@ -19,6 +20,34 @@ pub fn bump_all(store: &mut Store, config: &Config, forges: &mut Forges) -> Resu
     for implementation in &config.implementations {
         bump(store, &implementation.id, &implementation.source)?;
     }
+    write_index(store, config)
+}
+
+pub const INDEX: &str = "sources.toml";
+
+fn write_index(store: &mut Store, config: &Config) -> Result<()> {
+    let mut entries = vec![
+        ("matrix-spec", "Matrix specification", "spec", &config.spec),
+        ("matrix-spec-proposals", "Matrix spec proposals", "proposals", &config.mscs.source),
+    ];
+    for implementation in &config.implementations {
+        entries.push((&implementation.id, &implementation.name, &implementation.kind, &implementation.source));
+    }
+    let mut index = SourceIndex { source: Vec::new() };
+    for (id, name, kind, source) in entries {
+        let commit = head_commit(&store.path(&source.path))?;
+        index.source.push(SourceEntry {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind: kind.to_owned(),
+            repository: source.repo.clone_url(),
+            branch: source.branch.clone(),
+            version: describe(store, source, &commit),
+            commit,
+        });
+    }
+    store.write_toml(INDEX, &index)?;
+    store.commit(&[INDEX], "sources: refresh index")?;
     Ok(())
 }
 

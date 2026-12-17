@@ -3,6 +3,8 @@
 //!
 //! Layout:
 //!
+//! - `sources.toml`: the pinned source repositories; `sources/`: their
+//!   submodules.
 //! - `spec/meta.toml`, `spec/endpoints.toml`, `spec/events.toml`: index of
 //!   the base spec; `spec/operations/<api>/<operationId>.json` and
 //!   `spec/events/<name>.json` hold resolved schemas (JSON, as TOML has no
@@ -43,6 +45,30 @@ pub struct Provenance {
 #[serde(deny_unknown_fields)]
 pub struct Advice {
     pub text: String,
+}
+
+// --- sources.toml -----------------------------------------------------------
+
+/// The pinned source repositories, for the site to show.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceIndex {
+    pub source: Vec<SourceEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceEntry {
+    pub id: String,
+    pub name: String,
+    /// `spec`, `proposals`, or the implementation's kind (`homeserver`,
+    /// `client`, `client-sdk`, ...).
+    pub kind: String,
+    pub repository: String,
+    pub branch: String,
+    pub commit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 // --- spec/ ---------------------------------------------------------------
