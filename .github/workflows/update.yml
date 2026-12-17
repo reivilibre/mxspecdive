@@ -1,0 +1,86 @@
+# The daily data job: pulls in sources, MSCs and tickets, derives structured
+# data, runs the budgeted LLM jobs, and pushes to the data repo after each
+# step. Then redeploys the site.
+name: Update data
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+# One run at a time: each pushes to the data repo as it goes.
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/mxspecdive-updater:main
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      # Relative to the workspace: in a job container, `github.workspace` is
+      # the host's path, not ours.
+      MSD_DATA: data
+      # Job workspaces for the playpen. Inside this job container, the runner's
+      # /home/runner/work is at /__w: bind mounts for the playpen (a sibling
+      # container on the host's Docker) need the host's paths.
+      MSD_SCRATCH: /__w/_temp/msd-scratch
+      MSD_HOST_PATH_MAP: /__w=/home/runner/work
+      MSD_PLAYPEN_IMAGE: ghcr.io/${{ github.repository_owner }}/mxspecdive-playpen:main
+      GIT_AUTHOR_NAME: mxspecdive-bot
+      GIT_AUTHOR_EMAIL: mxspecdive-bot@users.noreply.github.com
+      GIT_COMMITTER_NAME: mxspecdive-bot
+      GIT_COMMITTER_EMAIL: mxspecdive-bot@users.noreply.github.com
+    steps:
+      - name: Check out the data repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.DATA_REPOSITORY || format('{0}/mxspecdive-data', github.repository_owner) }}
+          ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
+          path: data
+          fetch-depth: 1
+          submodules: false
+
+      # Sources are full clones (see TODO.md), so keep their git directories
+      # between runs rather than cloning them afresh each day.
+      - name: Restore source clones
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/.git/modules
+          key: sources-${{ github.run_id }}
+          restore-keys: sources-
+
+      - name: Pull the playpen image
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$MSD_PLAYPEN_IMAGE"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the update
+        run: msd run
+        env:
+          # The playpen network is joined to this job container.
+          MSD_SELF_CONTAINER: ${{ job.container.id }}
+          # Read-only API access to public repositories. A GitHub App token
+          # would have higher rate limits.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MSD_LLM_BASE_URL: ${{ secrets.MSD_LLM_BASE_URL }}
+          MSD_LLM_API_KEY: ${{ secrets.MSD_LLM_API_KEY }}
+          MSD_LLM_MODEL: ${{ secrets.MSD_LLM_MODEL }}
+
+  deploy:
+    needs: update
+    # Redeploy even after a partial update: whatever was pushed is consistent.
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
