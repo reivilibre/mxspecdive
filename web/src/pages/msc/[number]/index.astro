@@ -1,0 +1,140 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import MscHeader from "../../../components/MscHeader.astro";
+import NoteList from "../../../components/NoteList.astro";
+import Prose from "../../../components/Prose.astro";
+import type { Msc } from "../../../data/load.ts";
+import { numbered, site } from "../../../data/site.ts";
+import Base from "../../../layouts/Base.astro";
+
+export const getStaticPaths = (() =>
+  site().mscs.map((msc) => ({
+    params: { number: String(msc.meta.number) },
+    props: { msc },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  msc: Msc;
+}
+
+const { msc } = Astro.props;
+const s = site();
+const n = msc.meta.number;
+const notes = numbered(s.mscNotes(msc), "");
+const changes = msc.meta.included ? (msc.overlay?.change ?? []) : [];
+
+const endpoints = changes.flatMap((c) => (c.change === "endpoint-added" ? [c] : []));
+const removed = changes.flatMap((c) => (c.change === "endpoint-removed" || c.change === "event-removed" ? [c] : []));
+const events = changes.flatMap((c) => (c.change === "event-added" ? [c] : []));
+const schemaTargets = new Map<string, { href: string | undefined; count: number }>();
+const textAreas = new Map<string, number>();
+for (const c of changes) {
+  if (c.change === "schema-added" || c.change === "schema-removed" || c.change === "schema-changed") {
+    const { api, operation_id, event } = c.anchor;
+    const label = event ?? `${api}/${operation_id}`;
+    const href = event !== undefined ? s.eventHref(event) : s.endpointHref(api ?? "", operation_id ?? "");
+    const entry = schemaTargets.get(label) ?? { href, count: 0 };
+    entry.count++;
+    schemaTargets.set(label, entry);
+  }
+}
+for (const area of s.data.areas) {
+  const count = s.areaTextChanges(area).filter((p) => p.msc === n).length;
+  if (count > 0) {
+    textAreas.set(area.id, count);
+  }
+}
+---
+
+<Base title={`MSC${n}`} description={msc.meta.title}>
+  <MscHeader msc={msc} current="text" />
+
+  {
+    changes.length > 0 && (
+      <section>
+        <h2>What it changes</h2>
+        <p class="lede">
+          Worked out from the MSC's conversion into a patch against the spec; the changes show on each
+          page they affect.
+        </p>
+        <ul>
+          {endpoints.map((c) => (
+            <li>
+              New endpoint{" "}
+              <a href={`${c.route}/`}>
+                <span class="method">{c.method}</span> <code>{c.path}</code>
+              </a>
+            </li>
+          ))}
+          {events.map((c) => (
+            <li>
+              New event <a href={s.eventHref(c.event)}><code>{c.event}</code></a>
+            </li>
+          ))}
+          {removed.map((c) => (
+            <li>
+              Removes{" "}
+              {c.change === "endpoint-removed" ? (
+                <>
+                  <span class="method">{c.method}</span> <code>{c.path}</code>
+                </>
+              ) : (
+                <code>{c.event}</code>
+              )}
+            </li>
+          ))}
+          {[...schemaTargets].map(([label, { href, count }]) => (
+            <li>
+              {count} schema change{count === 1 ? "" : "s"} to{" "}
+              {href ? (
+                <a href={href}>
+                  <code>{label}</code>
+                </a>
+              ) : (
+                <code>{label}</code>
+              )}
+            </li>
+          ))}
+          {[...textAreas].map(([id, count]) => {
+            const area = s.areaById(id)!;
+            return (
+              <li>
+                {count} text change{count === 1 ? "" : "s"} to <a href={s.areaRoute(area)}>{area.title}</a>
+              </li>
+            );
+          })}
+        </ul>
+        {(msc.conversion?.notes ?? []).length > 0 && (
+          <>
+            <h3>Conversion notes</h3>
+            <p class="lede">What didn't fit the spec's format, as noted by the LLM that converted it.</p>
+            <ul>
+              {msc.conversion!.notes!.map((note) => (
+                <li>{note}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    )
+  }
+
+  <section class="prose">
+    <h2>Proposal</h2>
+    {
+      msc.text === undefined ? (
+        <p class="lede">No proposal text was found for this MSC.</p>
+      ) : (
+        <Prose
+          markdown={msc.text}
+          document={`msc/${n}/text.md`}
+          notes={notes}
+          rewriteHref={(href) => s.mscHref(href, msc)}
+        />
+      )
+    }
+  </section>
+
+  <NoteList notes={notes} />
+</Base>

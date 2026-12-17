@@ -1,0 +1,40 @@
+---
+import { site } from "../../data/site.ts";
+import Base from "../../layouts/Base.astro";
+
+const s = site();
+const included = s.mscs.filter((m) => m.meta.included);
+const excluded = s.mscs.filter((m) => !m.meta.included);
+const fcp = (labels: string[]) => labels.some((l) => /final-comment-period/.test(l));
+---
+
+<Base title="MSCs">
+  <h1>MSCs</h1>
+  <p class="lede">
+    Matrix Spec Change proposals. Included MSCs (open or merged, numbered above 2000, and not yet in
+    the spec) are converted into proposed changes shown throughout this site.
+  </p>
+  <h2>Included</h2>
+  <ul class="plain">
+    {
+      included.map((m) => (
+        <li>
+          <a href={`/msc/${m.meta.number}/`}>MSC{m.meta.number}</a> {m.meta.title.replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "")}
+          {fcp(m.meta.labels) && <span class="pill warn">FCP</span>}
+          {m.overlay !== undefined && <span class="pill msc">converted</span>}
+        </li>
+      ))
+    }
+  </ul>
+  <h2>Not included</h2>
+  <ul class="plain">
+    {
+      excluded.map((m) => (
+        <li>
+          <a href={`/msc/${m.meta.number}/`}>MSC{m.meta.number}</a> {m.meta.title.replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "")}
+          {m.meta.exclusion_reason && <span class="lede"> ({m.meta.exclusion_reason})</span>}
+        </li>
+      ))
+    }
+  </ul>
+</Base>

@@ -1,0 +1,44 @@
+---
+import type { Msc } from "../data/load.ts";
+
+interface Props {
+  msc: Msc;
+  current: "text" | "support";
+}
+
+const { msc, current } = Astro.props;
+const { meta } = msc;
+const title = meta.title.replace(/^\[?WIP\]?\s*/i, "").replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "");
+const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
+---
+
+<header>
+  <h1>MSC{meta.number}: {title}</h1>
+  <p class="pills">
+    <span class:list={["pill", { ok: meta.state === "merged", removed: meta.state === "closed" }]}>{meta.state}</span>
+    {fcp.map((l) => <span class="pill warn">{l.replace(/-/g, " ")}</span>)}
+    {
+      meta.included ? (
+        <span class="pill msc">included</span>
+      ) : (
+        <span class="pill" title="Its text is kept, but nothing else is done with it">
+          not included{meta.exclusion_reason && `: ${meta.exclusion_reason}`}
+        </span>
+      )
+    }
+    <a class="pill" href={meta.url}>pull request #{meta.pull_request}</a>
+  </p>
+  <p class="lede">
+    By {meta.author} · opened {meta.created_at.slice(0, 10)} · updated {meta.updated_at.slice(0, 10)}
+  </p>
+  <nav aria-label="MSC">
+    <ul class="plain">
+      <li>
+        <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a> ·
+        <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}
+          >Implementation support</a
+        >
+      </li>
+    </ul>
+  </nav>
+</header>

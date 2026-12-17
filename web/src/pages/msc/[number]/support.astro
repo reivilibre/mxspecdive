@@ -1,0 +1,34 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import MscHeader from "../../../components/MscHeader.astro";
+import NoteList from "../../../components/NoteList.astro";
+import SupportTable from "../../../components/SupportTable.astro";
+import type { Msc } from "../../../data/load.ts";
+import { numbered, site } from "../../../data/site.ts";
+import Base from "../../../layouts/Base.astro";
+
+export const getStaticPaths = (() =>
+  site().mscs.map((msc) => ({
+    params: { number: String(msc.meta.number) },
+    props: { msc },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  msc: Msc;
+}
+
+const { msc } = Astro.props;
+const s = site();
+const notes = s.mscNotes(msc);
+const divergences = numbered(notes.filter((n) => n.kind === "divergence"), "d-");
+const tickets = numbered(notes.filter((n) => n.kind === "ticket"), "t-");
+---
+
+<Base title={`MSC${msc.meta.number} support`} description={msc.meta.title}>
+  <MscHeader msc={msc} current="support" />
+  <h2>Implementations</h2>
+  <SupportTable support={msc.support} />
+  <NoteList notes={divergences} heading="Divergences" />
+  <NoteList notes={tickets} heading="Tickets" />
+</Base>
