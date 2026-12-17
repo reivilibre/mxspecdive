@@ -272,7 +272,20 @@ pub fn exclusion_reason(
     state: PullState,
     labels: &[String],
 ) -> Option<String> {
-    todo!()
+    let in_spec = if config.not_in_spec.contains(&number) {
+        false
+    } else {
+        config.in_spec.contains(&number) || labels.contains(&config.in_spec_label)
+    };
+    if state == PullState::Closed {
+        Some("closed without merging".to_owned())
+    } else if number <= config.min_number {
+        Some(format!("MSC number not above {}", config.min_number))
+    } else if in_spec {
+        Some("already in the spec (matrix-spec main)".to_owned())
+    } else {
+        None
+    }
 }
 
 /// The included MSCs, by number.
