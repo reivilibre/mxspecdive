@@ -88,8 +88,8 @@ impl Profile {
 pub enum Subject {
     Msc(MscMeta),
     MscImplementation(MscMeta, String),
-    /// A ticket file, by data repo path.
-    Ticket(String),
+    /// Ticket files, by data repo path, correlated together.
+    Tickets(Vec<String>),
     /// An anchored document, with the files holding its orphaned anchors.
     Document(String, Vec<String>),
     /// An area of the base spec.
@@ -124,8 +124,14 @@ impl Job {
                     self.profile.name()
                 )
             }
-            Subject::Ticket(rel) => {
-                format!("{}: {}", rel.trim_end_matches(".toml"), self.profile.name())
+            Subject::Tickets(rels) => {
+                let first = rels
+                    .first()
+                    .map_or("tickets", |r| r.trim_end_matches(".toml"));
+                match rels.len() {
+                    0 | 1 => format!("{first}: {}", self.profile.name()),
+                    n => format!("{first}+{}: {}", n - 1, self.profile.name()),
+                }
             }
             Subject::Document(document, _) => format!("{document}: {}", self.profile.name()),
             Subject::Area(area) => format!("spec-review/{}: {}", area.id, self.profile.name()),
@@ -196,7 +202,7 @@ pub fn claims(job: &Job, requires: &crate::stack::Requires) -> Vec<String> {
             divergence::support_path(meta.number, implementation),
             format!("divergence/{implementation}"),
         ],
-        Subject::Ticket(rel) => vec![rel.clone()],
+        Subject::Tickets(rels) => rels.clone(),
         Subject::Document(_, files) => files.clone(),
         Subject::Area(area) => vec![area.dir()],
         Subject::AreaImplementation(area, implementation) => vec![
