@@ -135,11 +135,11 @@ pub fn schema() -> Value {
     files.untyped(
         "msc/{number}/conversion.patch",
         "patch",
-        "The MSC as a git patch against matrix-spec.",
+        "The MSC's schema changes, as a git patch against matrix-spec.",
     );
     files.typed::<model::Conversion>(
         "msc/{number}/conversion.toml",
-        "About `conversion.patch`: its base commit and unstable aliases.",
+        "About `conversion.patch` (its base commit), unstable names, event kinds, and the MSC blocks for what the patch can't show.",
     );
     files.typed::<model::Overlay>(
         "msc/{number}/overlay.toml",

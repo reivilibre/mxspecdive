@@ -1843,12 +1843,12 @@
       "schema": "#/$defs/Threads"
     },
     {
-      "description": "The MSC as a git patch against matrix-spec.",
+      "description": "The MSC's schema changes, as a git patch against matrix-spec.",
       "format": "patch",
       "path": "msc/{number}/conversion.patch"
     },
     {
-      "description": "About `conversion.patch`: its base commit and unstable aliases.",
+      "description": "About `conversion.patch` (its base commit), unstable names, event kinds, and the MSC blocks for what the patch can't show.",
       "format": "toml",
       "path": "msc/{number}/conversion.toml",
       "schema": "#/$defs/Conversion"
