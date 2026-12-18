@@ -113,9 +113,9 @@ impl Tally {
         }
     }
 
-    /// What counts against the token budget: all of it.
+    /// What counts against the token budget: everything but cache reads.
     fn tokens(&self) -> u64 {
-        self.input + self.cached + self.output
+        self.input + self.output
     }
 }
 
