@@ -288,17 +288,26 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     let store = ctx.store;
     let spec = ctx.spec;
     let ids: Vec<String> = rels.iter().map(|rel| ticket_id(rel).to_owned()).collect();
-    let correlations = ctx.run_agent(job, &workspace, &mounts, &prompt, || {
+    // On the last attempt, whatever is valid is kept rather than losing the
+    // whole batch to one ticket's problems.
+    let attempts = ctx.config.playpen.max_fix_attempts + 1;
+    let mut attempt = 0;
+    let (mut correlations, problems) = ctx.run_agent(job, &workspace, &mounts, &prompt, || {
+        attempt += 1;
         let agent: AgentCorrelations = read_agent_toml(&out)?;
         let given: Vec<&str> = agent.ticket.iter().map(|t| t.id.as_str()).collect();
         let mut problems = coverage(&ids, &given);
+        let mut faulty = BTreeSet::new();
         let mut correlations = BTreeMap::new();
         for entry in &agent.ticket {
             let mut links = Vec::new();
             for link in &entry.link {
                 match check_link(store, spec, link) {
                     Ok(link) => links.push(link),
-                    Err(problem) => problems.push(format!("{}: {problem}", entry.id)),
+                    Err(problem) => {
+                        problems.push(format!("{}: {problem}", entry.id));
+                        faulty.insert(entry.id.as_str());
+                    }
                 }
             }
             if !entry.relevant && !links.is_empty() {
@@ -306,6 +315,7 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                     "{}: an irrelevant ticket can't have links",
                     entry.id
                 ));
+                faulty.insert(entry.id.as_str());
             }
             correlations.insert(
                 entry.id.clone(),
@@ -313,17 +323,21 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             );
         }
         if problems.is_empty() {
-            Ok(correlations)
+            Ok((correlations, problems))
+        } else if attempt >= attempts {
+            let keep = keepable(&ids, &given, &faulty);
+            correlations.retain(|id, _| keep.contains(id));
+            Ok((correlations, problems))
         } else {
             Err(problems)
         }
     })?;
 
-    let mut correlations = correlations;
+    let mut done = Vec::new();
     for (rel, mut ticket) in rels.iter().zip(tickets) {
-        let (relevant, summary, link) = correlations
-            .remove(ticket_id(rel))
-            .expect("every ticket has an entry");
+        let Some((relevant, summary, link)) = correlations.remove(ticket_id(rel)) else {
+            continue;
+        };
         let mut inputs = base_inputs(Profile::TicketCorrelation, &ctx.model);
         inputs.insert("ticket".into(), job.inputs[&input_key(rel)].clone());
         ticket.correlation = Some(Correlation {
@@ -336,13 +350,34 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             link,
         });
         ctx.store.write_toml(rel, &ticket)?;
+        done.push(rel.as_str());
     }
-    let paths: Vec<&str> = rels.iter().map(String::as_str).collect();
     ctx.store.commit(
-        &paths,
-        &format!("{}: correlate {} ticket(s)", job.key(), rels.len()),
+        &done,
+        &format!("{}: correlate {} ticket(s)", job.key(), done.len()),
     )?;
+    if !problems.is_empty() {
+        anyhow::bail!(
+            "{} of {} ticket(s) left uncorrelated:\n- {}",
+            rels.len() - done.len(),
+            rels.len(),
+            problems.join("\n- ")
+        );
+    }
     Ok(())
+}
+
+/// Which tickets' entries can be kept: those given exactly once, for a
+/// ticket in the batch, without problems.
+fn keepable(expected: &[String], given: &[&str], faulty: &BTreeSet<&str>) -> BTreeSet<String> {
+    expected
+        .iter()
+        .filter(|id| {
+            given.iter().filter(|g| **g == id.as_str()).count() == 1
+                && !faulty.contains(id.as_str())
+        })
+        .cloned()
+        .collect()
 }
 
 /// Checks one of the agent's links, anchoring its quote in the MSC's text.
