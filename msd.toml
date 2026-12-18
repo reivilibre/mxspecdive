@@ -108,7 +108,7 @@ proxy_port = 8787
 proxy_host = "msd-proxy"
 
 [budget]
-max_jobs = 40
+max_jobs = 64
 max_wall_minutes = 240
 max_tokens = 20_000_000
 max_requests = 4000
