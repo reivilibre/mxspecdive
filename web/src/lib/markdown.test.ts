@@ -38,6 +38,12 @@ test("marks the spec's boxes so that they can be styled", async () => {
   assert.match(html, /<blockquote>\n<p><strong>Not a box/);
 });
 
+test("turns GitHub's alerts into boxes", async () => {
+  const html = await renderMarkdown("> [!NOTE]\n> Read this.\n\n> [!Warning] Careful.\n");
+  assert.match(html, /<blockquote class="box" data-box="note">\n<p><strong>Note<\/strong><\/p>\n<p>Read this.<\/p>/);
+  assert.match(html, /<blockquote class="box" data-box="warning">\n<p><strong>Warning<\/strong><\/p>\n<p>Careful.<\/p>/);
+});
+
 test("sanitises HTML and URLs", async () => {
   const html = await renderMarkdown(
     'Hi <script>alert(1)</script><b onclick="x()">bold</b> [x](javascript:alert(1))\n',
