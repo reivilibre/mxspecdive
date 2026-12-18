@@ -27,3 +27,7 @@ test("unknown events that aren't room events are other", () => {
   assert.equal(eventKind("org.example.thing", { allOf: [EVENT] }), "other");
   assert.equal(eventKind("org.example.thing", {}), "other");
 });
+
+test("schemas that aren't events are other, whatever their type", () => {
+  assert.equal(eventKind("m.key.verification.m.relates_to", { properties: {} }), "other");
+});
