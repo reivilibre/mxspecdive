@@ -2,9 +2,11 @@
 // The spec's Hugo shortcodes, as links to this site's own pages.
 import { isFragment, site } from "../data/site.ts";
 import { stripFrontMatter, type Shortcode } from "../lib/hugo.ts";
+import { headingId } from "../lib/markdown.ts";
 import EndpointLink from "./EndpointLink.astro";
 import Inline from "./Inline.astro";
 import Prose from "./Prose.astro";
+import SchemaTable from "./SchemaTable.astro";
 import VersionPill from "./VersionPill.astro";
 
 interface Props {
@@ -39,6 +41,8 @@ const eventTypes =
         ? ["m.room.message"]
         : [];
 const included = code.kind === "include" ? s.documentAreas(code.document)[0] : undefined;
+const definition = code.kind === "definition" ? s.data.definition(code.path) : undefined;
+const definitionTitle = code.kind === "definition" ? (definition?.title ?? code.path.split("/").at(-1)!) : "";
 // Fragments are shown where they're included, as Hugo does.
 const fragment =
   code.kind === "include" && isFragment(code.document) ? s.data.specDocument(code.document) : undefined;
@@ -74,6 +78,30 @@ const fragment =
         </li>
       ))}
     </ul>
+  )
+}
+{
+  definition !== undefined && (
+    <section class="definition" id={`definition-${headingId(definitionTitle)}`}>
+      <p class="definition-title">
+        <code>{definitionTitle}</code>
+      </p>
+      {definition.description && (
+        <Prose markdown={definition.description} rewriteHref={(href) => s.specHref(href, "")} />
+      )}
+      <SchemaTable
+        schema={definition}
+        pointer=""
+        id={`definition-${headingId(definitionTitle)}`}
+        rewriteHref={(href) => s.specHref(href, "")}
+      />
+      {definition.example !== undefined && (
+        <details>
+          <summary>Example</summary>
+          <pre><code>{JSON.stringify(definition.example, null, 2)}</code></pre>
+        </details>
+      )}
+    </section>
   )
 }
 {

@@ -1145,6 +1145,21 @@ table.support {
   }
 }
 
+/* A schema the spec includes in its prose, such as a PDU's. */
+section.definition {
+  margin-block: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+
+  .definition-title code {
+    padding: 0;
+    background: none;
+    font-size: var(--text-5);
+    font-weight: var(--font-semibold);
+  }
+}
+
 h4.status code {
   padding: 0;
   background: none;

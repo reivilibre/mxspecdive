@@ -44,6 +44,8 @@ export interface Data {
   gaps: S.Gap[];
   operation(api: string, operationId: string): OpenApiOperation;
   eventSchema(name: string): JsonSchema;
+  /** A schema the spec's prose includes, by path under matrix-spec's `data/`. */
+  definition(path: string): JsonSchema | undefined;
   /** A markdown file in the matrix-spec checkout. */
   specDocument(path: string): string | undefined;
 }
@@ -201,6 +203,10 @@ function load(root: string): Data {
         eventSchemas.set(name, schema);
       }
       return schema;
+    },
+    definition(path) {
+      const text = readText(root, `spec/definitions/${path}.json`);
+      return text === undefined ? undefined : (JSON.parse(text) as JsonSchema);
     },
     specDocument(path) {
       if (!documents.has(path)) {
