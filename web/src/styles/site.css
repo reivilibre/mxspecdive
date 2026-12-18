@@ -551,6 +551,31 @@ blockquote.box {
   }
 }
 
+/* Views of the same thing (an MSC's text and its support), as tabs. */
+nav.tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-block: var(--space-6);
+  border-bottom: 1px solid var(--border);
+
+  a {
+    margin-block-end: -1px;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 2px solid transparent;
+    color: var(--muted-foreground);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+    &:hover {
+      color: var(--foreground);
+      border-bottom-color: var(--border);
+    }
+  }
+  a[aria-current="page"] {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+}
+
 /* Previous and next areas, at the end of one. */
 .pager {
   display: grid;

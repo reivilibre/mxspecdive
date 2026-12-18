@@ -31,14 +31,10 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
   <p class="lede">
     By {meta.author} · opened {meta.created_at.slice(0, 10)} · updated {meta.updated_at.slice(0, 10)}
   </p>
-  <nav aria-label="MSC">
-    <ul class="plain">
-      <li>
-        <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>{" · "}
-        <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}
-          >Implementation support</a
-        >
-      </li>
-    </ul>
+  <nav class="tabs" aria-label="MSC">
+    <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>
+    <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}
+      >Implementation support</a
+    >
   </nav>
 </header>
