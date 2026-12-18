@@ -380,6 +380,118 @@ fn aliases(number: u32, changes: &[Change], given: Vec<EndpointAlias>) -> Vec<En
 mod tests {
     use super::*;
 
+    use crate::spec::EventSchema;
+    use serde_json::json;
+
+    fn event(name: &str, resolved: serde_json::Value) -> (String, EventSchema) {
+        (
+            name.to_owned(),
+            EventSchema {
+                name: name.to_owned(),
+                event_type: name.to_owned(),
+                variant: None,
+                file: format!("data/event-schemas/schema/{name}.yaml"),
+                resolved,
+            },
+        )
+    }
+
+    /// `m.a` gains `content.y`, and `m.b` is new.
+    fn specs() -> (Spec, Spec) {
+        let base = Spec {
+            events: [event(
+                "m.a",
+                json!({"properties": {"content": {"properties": {"x": {}}}}}),
+            )]
+            .into(),
+            documents: [(
+                "content/rooms.md".to_owned(),
+                "# Rooms\n\nRooms have names.\n".to_owned(),
+            )]
+            .into(),
+            ..Spec::default()
+        };
+        let patched = Spec {
+            events: [
+                event(
+                    "m.a",
+                    json!({"properties": {"content": {"properties": {"x": {}, "y": {}}}}}),
+                ),
+                event("m.b", json!({"properties": {}})),
+            ]
+            .into(),
+            documents: base.documents.clone(),
+            ..Spec::default()
+        };
+        (base, patched)
+    }
+
+    fn block(document: Option<&str>, quote: &str, event: Option<&str>, pointer: Option<&str>) -> AgentBlock {
+        AgentBlock {
+            document: document.map(str::to_owned),
+            quote: quote.to_owned(),
+            api: None,
+            operation_id: None,
+            event: event.map(str::to_owned),
+            pointer: pointer.map(str::to_owned),
+            text: "Rooms also have topics.".to_owned(),
+        }
+    }
+
+    #[test]
+    fn places_blocks_by_quote() {
+        let (base, patched) = specs();
+        let anchor = block_anchor(&base, &patched, &block(Some("content/rooms.md"), "have names", None, None));
+        assert!(matches!(anchor, Ok(Anchor::Text(a)) if a.document == "spec:content/rooms.md" && a.exact == "have names"));
+        assert!(block_anchor(&base, &patched, &block(Some("content/rooms.md"), "have topics", None, None)).is_err());
+        assert!(block_anchor(&base, &patched, &block(Some("content/nowhere.md"), "have names", None, None)).is_err());
+        assert!(block_anchor(&base, &patched, &block(None, "have names", None, None)).is_err());
+    }
+
+    #[test]
+    fn places_blocks_in_schemas() {
+        let (base, patched) = specs();
+        let pointer = "/properties/content/properties/y";
+        let anchor = block_anchor(&base, &patched, &block(None, "", Some("m.a"), Some(pointer)));
+        assert!(matches!(anchor, Ok(Anchor::Schema(a)) if a.event.as_deref() == Some("m.a") && a.pointer == pointer));
+        assert!(block_anchor(&base, &patched, &block(None, "", Some("m.b"), Some(""))).is_ok());
+        assert!(block_anchor(&base, &patched, &block(None, "", Some("m.a"), Some("/nope"))).is_err());
+        assert!(block_anchor(&base, &patched, &block(None, "", Some("m.c"), Some(""))).is_err());
+        assert!(
+            block_anchor(&base, &patched, &block(Some("content/rooms.md"), "have names", Some("m.a"), Some(""))).is_err()
+        );
+    }
+
+    #[test]
+    fn needs_block_text() {
+        let (base, patched) = specs();
+        let mut empty = block(None, "", Some("m.a"), Some(""));
+        empty.text = " ".to_owned();
+        assert!(block_anchor(&base, &patched, &empty).is_err());
+    }
+
+    fn unstable(event: &str, pointer: &str) -> AgentUnstable {
+        AgentUnstable {
+            api: None,
+            operation_id: None,
+            event: Some(event.to_owned()),
+            pointer: pointer.to_owned(),
+            unstable: "org.matrix.msc1.example".to_owned(),
+        }
+    }
+
+    #[test]
+    fn names_only_what_the_msc_adds() {
+        let (base, patched) = specs();
+        let name = unstable_name(&base, &patched, &unstable("m.b", "")).unwrap();
+        assert_eq!(name.anchor.event.as_deref(), Some("m.b"));
+        assert_eq!(name.unstable, "org.matrix.msc1.example");
+        assert!(unstable_name(&base, &patched, &unstable("m.a", "/properties/content/properties/y")).is_ok());
+        assert!(unstable_name(&base, &patched, &unstable("m.a", "")).is_err());
+        assert!(unstable_name(&base, &patched, &unstable("m.a", "/properties/content/properties/x")).is_err());
+        assert!(unstable_name(&base, &patched, &unstable("m.c", "")).is_err());
+    }
+
     #[test]
     fn lists_mscs() {
         assert_eq!(mscs(&[]), "");
