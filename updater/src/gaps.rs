@@ -206,3 +206,127 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
     store.commit(&[PATH], "gaps: refresh")?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ForgeKind;
+    use crate::model::{
+        Correlation, Cursors, Mentions, Provenance, PullState, RepositoryCursor, Ticket,
+    };
+
+    fn repo(slug: &str) -> RepoRef {
+        RepoRef {
+            forge: ForgeKind::Github,
+            slug: slug.into(),
+        }
+    }
+
+    fn ticket(
+        slug: &str,
+        number: u64,
+        state: PullState,
+        mscs: &[u32],
+        correlated: bool,
+    ) -> (String, Ticket) {
+        let repo = repo(slug);
+        let ticket = Ticket {
+            repository: slug.into(),
+            number,
+            title: String::new(),
+            url: String::new(),
+            state,
+            labels: Vec::new(),
+            author: String::new(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            body: String::new(),
+            mentions: Mentions {
+                mscs: mscs.to_vec(),
+                ..Mentions::default()
+            },
+            correlation: correlated.then(|| Correlation {
+                provenance: Provenance {
+                    profile: "ticket-correlation".into(),
+                    inputs: Default::default(),
+                    model: None,
+                    generated_at: String::new(),
+                },
+                relevant: false,
+                summary: String::new(),
+                link: Vec::new(),
+            }),
+        };
+        (crate::tickets::path(&repo, number), ticket)
+    }
+
+    #[test]
+    fn repositories_still_being_fetched_are_gaps() {
+        let repos = [repo("a/done"), repo("a/partway"), repo("a/new")];
+        let mut cursors = Cursors::default();
+        cursors.repository.insert(
+            "github/a/done".into(),
+            RepositoryCursor {
+                issues_since: Some("2026-12-18T00:00:00Z".into()),
+                etag: Some("W/\"x\"".into()),
+            },
+        );
+        // A listing cut short by the page limit keeps no ETag.
+        cursors.repository.insert(
+            "github/a/partway".into(),
+            RepositoryCursor {
+                issues_since: Some("2023-12-18T06:27:38Z".into()),
+                etag: None,
+            },
+        );
+        assert_eq!(
+            ticket_gaps(&repos, &cursors, &[]),
+            [
+                Gap {
+                    subject: "tickets/github/a/new".into(),
+                    kind: "tickets-not-fetched".into(),
+                    detail: "not fetched yet".into(),
+                },
+                Gap {
+                    subject: "tickets/github/a/partway".into(),
+                    kind: "tickets-not-fetched".into(),
+                    detail: "fetched up to 2023-12-18 so far".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn open_tickets_that_mention_something_await_correlation() {
+        let repos = [repo("a/b"), repo("a/c")];
+        let mut cursors = Cursors::default();
+        for key in ["github/a/b", "github/a/c"] {
+            cursors.repository.insert(
+                key.into(),
+                RepositoryCursor {
+                    issues_since: Some("2026-12-18T00:00:00Z".into()),
+                    etag: Some("W/\"x\"".into()),
+                },
+            );
+        }
+        let tickets = [
+            ticket("a/b", 1, PullState::Open, &[1234], false),
+            ticket("a/b", 2, PullState::Open, &[1234], false),
+            ticket("a/b", 3, PullState::Open, &[1234], true),
+            // Neither of these is ever correlated.
+            ticket("a/b", 4, PullState::Open, &[], false),
+            ticket("a/b", 5, PullState::Closed, &[1234], false),
+            ticket("a/c", 1, PullState::Open, &[1234], true),
+        ];
+        assert_eq!(
+            ticket_gaps(&repos, &cursors, &tickets),
+            [Gap {
+                subject: "tickets/github/a/b".into(),
+                kind: "tickets-not-correlated".into(),
+                detail:
+                    "2 of 3 open issues mentioning an MSC, endpoint or event not correlated yet"
+                        .into(),
+            }]
+        );
+    }
+}
