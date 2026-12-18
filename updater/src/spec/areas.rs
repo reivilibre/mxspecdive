@@ -185,7 +185,7 @@ fn has_prose(text: &str) -> bool {
 }
 
 fn heading_title(line: &str) -> String {
-    markdown::heading_parts(line).0.to_owned()
+    markdown::decode_entities(markdown::heading_parts(line).0)
 }
 
 /// The value of `name="value"` in a shortcode's arguments.

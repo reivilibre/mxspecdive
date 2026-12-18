@@ -149,7 +149,7 @@ pub fn heading_id(line: &str) -> String {
         return id.to_owned();
     }
     let mut id = String::new();
-    for c in title.chars() {
+    for c in decode_entities(title).chars() {
         if c.is_alphanumeric() || c == '_' || c == '-' {
             id.extend(c.to_lowercase());
         } else if c.is_whitespace() {
@@ -157,6 +157,48 @@ pub fn heading_id(line: &str) -> String {
         }
     }
     id
+}
+
+/// Text with HTML character references (`&gt;`, `&#62;`) replaced by the
+/// characters they stand for. Only the few named ones the spec uses are known.
+pub fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        rest = &rest[amp..];
+        let decoded = rest.find(';').and_then(|semi| {
+            let c = match &rest[1..semi] {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "nbsp" => '\u{a0}',
+                name => {
+                    let number = name.strip_prefix('#')?;
+                    let code = match number.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                        None => number.parse().ok()?,
+                    };
+                    char::from_u32(code)?
+                }
+            };
+            Some((c, semi))
+        });
+        match decoded {
+            Some((c, semi)) => {
+                out.push(c);
+                rest = &rest[semi + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A heading line's title, without its trailing attribute block (`{#id}`,
