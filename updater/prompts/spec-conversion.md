@@ -3,7 +3,7 @@
 `/work/msc.md` is MSC{{number}}, "{{title}}": a proposal to change the Matrix
 specification. `/work/spec` is a git checkout of the specification source
 (matrix-spec) at the commit the proposal will be applied to.
-{{previous}}
+{{builds_on}}{{previous}}
 
 Edit the files in `/work/spec` so that they read as if this MSC had been
 accepted, following the existing conventions closely:
@@ -45,3 +45,16 @@ unstable_path = "/_matrix/client/unstable/org.matrix.msc{{number}}/example/{room
 
 If the MSC proposes no changes to the specification's text or schemas, leave
 `/work/spec` untouched and say why in the notes.
+
+If the MSC builds on other MSCs that aren't in `/work/spec` yet, so that it
+can't be expressed properly without their changes (it extends an endpoint or
+event another MSC adds, say), don't convert it. Instead, write only
+`/work/out/conversion.toml` with the MSCs it needs, and say why in the notes:
+
+```toml
+requires = [1234]
+notes = ["Extends the `m.example` event that MSC1234 adds."]
+```
+
+It will be converted again later, once their changes are in `/work/spec`.
+Only do this for MSCs it really depends on, not ones it merely mentions.

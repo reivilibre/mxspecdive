@@ -2,6 +2,10 @@
 //! reads as if the MSC were accepted; the diff becomes the MSC's
 //! `conversion.patch`. The result must load and pass matrix-spec's own
 //! checks, or it goes back to the agent.
+//!
+//! An MSC can build on others. The agent can then stop and list the MSCs it
+//! needs: the conversion is recorded as blocked, and redone once theirs are
+//! up to date, on a checkout with their patches already applied.
 
 use std::collections::BTreeSet;
 
@@ -9,14 +13,15 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use super::{Context, Job, Profile, Subject, base_inputs, msc_tier, read_agent_toml, staleness};
-use crate::git::git;
+use crate::git::{git, git_with_input};
 use crate::hashing::hash_str;
-use crate::model::{Conversion, EndpointAlias};
+use crate::model::{Conversion, EndpointAlias, MscMeta};
 use crate::msc;
 use crate::overlay::{self, conversion_path, overlay_path, patch_path};
 use crate::spec::Spec;
 use crate::spec::diff::Change;
 use crate::spec::routes::unstable_alias;
+use crate::stack::{self, Stack};
 
 /// Where a conversion may make changes.
 const ALLOWED_PREFIXES: [&str; 2] = ["data/", "content/"];
@@ -35,19 +40,43 @@ struct AgentConversion {
     notes: Vec<String>,
     #[serde(default)]
     alias: Vec<EndpointAlias>,
+    #[serde(default)]
+    requires: Vec<u32>,
+}
+
+/// What a conversion came to.
+enum Outcome {
+    Converted(String, AgentConversion),
+    /// Needs these MSCs' changes first.
+    Blocked(Vec<u32>, AgentConversion),
 }
 
 pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
     let mut jobs = Vec::new();
+    let requires = stack::load(ctx.store)?;
+    let current = stack::current(ctx.store, &requires, &ctx.spec_commit)?;
     for meta in msc::included(ctx.store)? {
         let Some(text_hash) = meta.text_hash.clone() else {
+            continue;
+        };
+        // Waits until the conversions it builds on are up to date.
+        let Ok(Some(stack)) = stack::of(&current, &requires, meta.number) else {
             continue;
         };
         let mut inputs = base_inputs(Profile::SpecConversion, &ctx.model);
         inputs.insert("msc_text".into(), text_hash);
         inputs.insert("base".into(), ctx.spec_commit.clone());
+        if let Some(hash) = stack::hash(&stack) {
+            inputs.insert(stack::INPUT.into(), hash);
+        }
         let previous: Option<Conversion> = ctx.store.read_toml(&conversion_path(meta.number))?;
-        if let Some(new) = staleness(previous.as_ref().map(|c| &c.provenance), &inputs, &[], 0) {
+        // Blocked ones are only planned once what they need is available
+        // (or no longer can be).
+        let stale = match &previous {
+            Some(previous) if previous.blocked => Some(false),
+            _ => staleness(previous.as_ref().map(|c| &c.provenance), &inputs, &[], 0),
+        };
+        if let Some(new) = stale {
             jobs.push(Job {
                 profile: Profile::SpecConversion,
                 tier: msc_tier(ctx.config, &meta),
@@ -67,6 +96,11 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         unreachable!("conversion jobs are about MSCs")
     };
     let number = meta.number;
+    let requires = stack::load(ctx.store)?;
+    let current = stack::current(ctx.store, &requires, &ctx.spec_commit)?;
+    let stack_numbers = stack::of(&current, &requires, number)?
+        .with_context(|| format!("msc/{number} is waiting for the conversions it builds on"))?;
+    let stack = Stack::read(ctx.store, &stack_numbers)?;
     let workspace = ctx.workspace(job)?;
     std::fs::write(workspace.join("msc.md"), super::msc_text(ctx.store, meta)?)?;
 
@@ -89,6 +123,14 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         ctx.spec_commit
     );
     git(&spec_dir, &["init", "-q"])?;
+    for patch in &stack.patches {
+        git_with_input(
+            &spec_dir,
+            &["apply", "--whitespace=nowarn", "-"],
+            patch.as_bytes(),
+        )
+        .context("applying the conversions it builds on")?;
+    }
     git(&spec_dir, &["add", "-A"])?;
     git(
         &spec_dir,
@@ -113,17 +155,28 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         }
         _ => "",
     };
+    let applied: Vec<u32> = stack_numbers.iter().map(|(n, _)| *n).collect();
+    let builds_on = if applied.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nThis MSC builds on {}: their changes are already in `/work/spec` (and in its \
+             base commit), so make only this MSC's own changes.",
+            mscs(&applied)
+        )
+    };
     let prompt = ctx.prompt(
         Profile::SpecConversion,
         &[
             ("number", &number.to_string()),
             ("title", &meta.title),
             ("previous", previous),
+            ("builds_on", &builds_on),
         ],
     );
 
     let out = workspace.join("out/conversion.toml");
-    let (patch, agent) = ctx.run_agent(job, &workspace, &[], &prompt, || {
+    let outcome = ctx.run_agent(job, &workspace, &[], &prompt, || {
         let mut problems = Vec::new();
         let agent: Option<AgentConversion> = match read_agent_toml(&out) {
             Ok(agent) => Some(agent),
@@ -132,6 +185,19 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                 None
             }
         };
+        let needed: Vec<u32> = agent
+            .iter()
+            .flat_map(|a| &a.requires)
+            .copied()
+            .filter(|r| !applied.contains(r))
+            .collect();
+        if !needed.is_empty() {
+            problems.extend(requirement_problems(ctx, &requires, number, &needed)?);
+            return match (problems.is_empty(), agent) {
+                (true, Some(agent)) => Ok(Outcome::Blocked(needed, agent)),
+                _ => Err(problems),
+            };
+        }
         let patch = match patch_of(&spec_dir) {
             Ok(patch) => patch,
             Err(e) => return Err(vec![format!("{e:#}")]),
@@ -157,25 +223,23 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             }
         }
         match (problems.is_empty(), agent) {
-            (true, Some(agent)) => Ok((patch, agent)),
+            (true, Some(agent)) => Ok(Outcome::Converted(patch, agent)),
             _ => Err(problems),
         }
     })?;
+    let direct = requires.get(&number).cloned().unwrap_or_default();
+    let (patch, agent) = match outcome {
+        Outcome::Converted(patch, agent) => (patch, agent),
+        Outcome::Blocked(needed, agent) => return block(ctx, job, direct, needed, agent),
+    };
 
-    let overlay = overlay::compute(
-        &source,
-        ctx.spec,
-        &ctx.spec_commit,
-        number,
-        &crate::stack::Stack::default(),
-        &patch,
-    )
-    .context("computing the overlay")?;
+    let overlay = overlay::compute(&source, ctx.spec, &ctx.spec_commit, number, &stack, &patch)
+        .context("computing the overlay")?;
     let conversion = Conversion {
         provenance: job.provenance(&ctx.model),
         base_commit: ctx.spec_commit.clone(),
         patch_hash: hash_str(&patch),
-        requires: Vec::new(),
+        requires: direct,
         blocked: false,
         alias: aliases(number, &overlay.change, agent.alias),
         notes: agent.notes,
@@ -189,6 +253,90 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         &format!("msc/{number}: convert to a spec patch"),
     )?;
     Ok(())
+}
+
+/// Why the agent can't have the MSCs in `needed` applied first, if it can't.
+fn requirement_problems(
+    ctx: &Context,
+    requires: &stack::Requires,
+    number: u32,
+    needed: &[u32],
+) -> Result<Vec<String>, Vec<String>> {
+    let mut problems = Vec::new();
+    for &r in needed {
+        let meta: Option<MscMeta> = ctx
+            .store
+            .read_toml(&msc::meta_path(r))
+            .map_err(|e| vec![format!("{e:#}")])?;
+        if r == number {
+            problems.push(format!("MSC{r} is this MSC; remove it from `requires`"));
+        } else if !meta.is_some_and(|m| m.included) {
+            problems.push(format!(
+                "MSC{r} can't be applied first: it is already in the spec, was closed, or \
+                 isn't known. Remove it from `requires`, convert this MSC without it, and say \
+                 in the notes what is missing because of that"
+            ));
+        } else {
+            let mut with = requires.clone();
+            with.entry(number).or_default().push(r);
+            if stack::order(&with, number).is_err() {
+                problems.push(format!(
+                    "MSC{r} builds on this MSC (directly or not), so it can't be applied first. \
+                     Remove it from `requires`, convert this MSC without it, and say in the \
+                     notes what is missing because of that"
+                ));
+            }
+        }
+    }
+    Ok(problems)
+}
+
+/// Records that the conversion has to wait for the conversions of `needed`
+/// (as well as `direct`, which it builds on already). Any earlier patch is
+/// kept for the agent to reuse, but its overlay goes.
+fn block(
+    ctx: &mut Context,
+    job: &Job,
+    direct: Vec<u32>,
+    needed: Vec<u32>,
+    agent: AgentConversion,
+) -> Result<()> {
+    let Subject::Msc(meta) = &job.subject else {
+        unreachable!("conversion jobs are about MSCs")
+    };
+    let number = meta.number;
+    let patch = ctx
+        .store
+        .read_text(&patch_path(number))?
+        .unwrap_or_default();
+    let requires: BTreeSet<u32> = direct.into_iter().chain(needed.iter().copied()).collect();
+    let conversion = Conversion {
+        provenance: job.provenance(&ctx.model),
+        base_commit: ctx.spec_commit.clone(),
+        patch_hash: hash_str(&patch),
+        requires: requires.into_iter().collect(),
+        blocked: true,
+        alias: Vec::new(),
+        notes: agent.notes,
+    };
+    ctx.store
+        .write_toml(&conversion_path(number), &conversion)?;
+    ctx.store.remove(&overlay_path(number))?;
+    ctx.store.commit(
+        &[&msc::dir(number)],
+        &format!("msc/{number}: wait for {} to be converted", mscs(&needed)),
+    )?;
+    Ok(())
+}
+
+/// `MSC1, MSC2 and MSC3`.
+fn mscs(numbers: &[u32]) -> String {
+    let names: Vec<String> = numbers.iter().map(|n| format!("MSC{n}")).collect();
+    match names.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    }
 }
 
 fn patch_of(spec_dir: &std::path::Path) -> Result<String> {
@@ -222,4 +370,17 @@ fn aliases(number: u32, changes: &[Change], given: Vec<EndpointAlias>) -> Vec<En
         }
     }
     aliases.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_mscs() {
+        assert_eq!(mscs(&[]), "");
+        assert_eq!(mscs(&[1]), "MSC1");
+        assert_eq!(mscs(&[1, 2]), "MSC1 and MSC2");
+        assert_eq!(mscs(&[1, 2, 3]), "MSC1, MSC2 and MSC3");
+    }
 }
