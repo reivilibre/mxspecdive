@@ -236,6 +236,7 @@ mod tests {
             resolved: json!({"requestBody": {"properties": {"name": {"type": "string"}}}}),
         };
         let spec = Spec {
+            definitions: BTreeMap::new(),
             operations: BTreeMap::from([(operation.key(), operation)]),
             events: BTreeMap::new(),
             documents: BTreeMap::from([("content/rooms.md".to_owned(), text.to_owned())]),

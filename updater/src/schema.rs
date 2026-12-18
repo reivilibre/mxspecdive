@@ -107,6 +107,13 @@ pub fn schema() -> Value {
         "An event's JSON Schema, with every `$ref` inlined. `{name}` is the \
          event type, then `$` and the variant (e.g. a `msgtype`) if any.",
     );
+    files.untyped(
+        "spec/definitions/{path}.json",
+        "json",
+        "A JSON Schema the spec's prose includes (with the `definition` or \
+         `event-fields` shortcode), with every `$ref` inlined. `{path}` is \
+         its path under matrix-spec's `data/`, without the extension.",
+    );
     files.typed::<model::AreaIndex>(
         "spec/areas.toml",
         "The spec split into areas: the unit it is reviewed and audited in.",

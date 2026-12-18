@@ -1721,6 +1721,11 @@
       "path": "spec/events/{name}.json"
     },
     {
+      "description": "A JSON Schema the spec's prose includes (with the `definition` or `event-fields` shortcode), with every `$ref` inlined. `{path}` is its path under matrix-spec's `data/`, without the extension.",
+      "format": "json",
+      "path": "spec/definitions/{path}.json"
+    },
+    {
       "description": "The spec split into areas: the unit it is reviewed and audited in.",
       "format": "toml",
       "path": "spec/areas.toml",

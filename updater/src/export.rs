@@ -55,6 +55,12 @@ pub fn export_spec(store: &mut Store, spec: &Spec, commit: &str) -> Result<bool>
         wanted.insert(rel);
     }
 
+    for (path, definition) in &spec.definitions {
+        let rel = format!("{SPEC_DIR}/definitions/{path}.json");
+        store.write_json(&rel, definition)?;
+        wanted.insert(rel);
+    }
+
     let areas = AreaIndex {
         area: crate::spec::areas::areas(spec)
             .into_iter()
@@ -79,6 +85,7 @@ pub fn export_spec(store: &mut Store, spec: &Spec, commit: &str) -> Result<bool>
 
     remove_unwanted(store, &format!("{SPEC_DIR}/operations"), &wanted)?;
     remove_unwanted(store, &format!("{SPEC_DIR}/events"), &wanted)?;
+    remove_unwanted(store, &format!("{SPEC_DIR}/definitions"), &wanted)?;
 
     let short = &commit[..commit.len().min(12)];
     store.commit(&[SPEC_DIR], &format!("spec: export matrix-spec at {short}"))

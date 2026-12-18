@@ -19,6 +19,7 @@ use self::routes::EndpointPath;
 pub const API_DIR: &str = "data/api";
 pub const EVENT_DIR: &str = "data/event-schemas/schema";
 pub const CONTENT_DIR: &str = "content";
+pub const DATA_DIR: &str = "data";
 
 const METHODS: [&str; 7] = ["get", "put", "post", "delete", "patch", "head", "options"];
 
@@ -65,6 +66,10 @@ pub struct Spec {
     pub events: BTreeMap<String, EventSchema>,
     /// Markdown prose, by path relative to the checkout.
     pub documents: BTreeMap<String, String>,
+    /// The schemas the prose includes, by path under `data/` without the
+    /// extension (`api/server-server/definitions/edu`), with every `$ref`
+    /// inlined.
+    pub definitions: BTreeMap<String, Value>,
 }
 
 impl Spec {
@@ -74,6 +79,7 @@ impl Spec {
         load_operations(root, &mut resolver, &mut spec)?;
         load_events(root, &mut resolver, &mut spec)?;
         load_documents(root, Path::new(CONTENT_DIR), &mut spec)?;
+        load_definitions(root, &mut resolver, &mut spec)?;
         Ok(spec)
     }
 }
@@ -184,6 +190,27 @@ fn load_events(root: &Path, resolver: &mut Resolver, spec: &mut Spec) -> Result<
     Ok(())
 }
 
+fn load_definitions(root: &Path, resolver: &mut Resolver, spec: &mut Spec) -> Result<()> {
+    let paths: std::collections::BTreeSet<String> = spec
+        .documents
+        .values()
+        .flat_map(|text| areas::included_definitions(text))
+        .collect();
+    for path in paths {
+        let rel = format!("{DATA_DIR}/{path}.yaml");
+        // Hugo would fail on a missing one; the site just doesn't show it.
+        if !root.join(&rel).is_file() {
+            continue;
+        }
+        let raw = resolver.load(Path::new(&rel))?.clone();
+        let resolved = resolver
+            .resolve(Path::new(&rel), &raw)
+            .with_context(|| format!("resolving {rel}"))?;
+        spec.definitions.insert(path, resolved);
+    }
+    Ok(())
+}
+
 fn load_documents(root: &Path, rel: &Path, spec: &mut Spec) -> Result<()> {
     for name in sorted_entries(&root.join(rel))? {
         let child = rel.join(&name);
@@ -237,5 +264,9 @@ mod tests {
                 .contains_key("content/client-server-api/_index.md")
         );
         assert!(spec.operations.len() > 200, "{}", spec.operations.len());
+        assert!(
+            spec.definitions
+                .contains_key("api/server-server/definitions/edu_with_example")
+        );
     }
 }

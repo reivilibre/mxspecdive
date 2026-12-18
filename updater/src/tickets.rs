@@ -277,6 +277,7 @@ mod tests {
             resolved: serde_json::Value::Null,
         };
         let spec = Spec {
+            definitions: BTreeMap::new(),
             operations: BTreeMap::from([(operation.key(), operation)]),
             events: BTreeMap::from([("m.room.member".into(), event)]),
             documents: BTreeMap::new(),

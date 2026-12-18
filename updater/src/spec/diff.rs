@@ -385,6 +385,7 @@ mod tests {
 
     fn spec(operations: Vec<Operation>, documents: &[(&str, &str)]) -> Spec {
         Spec {
+            definitions: BTreeMap::new(),
             operations: operations.into_iter().map(|o| (o.key(), o)).collect(),
             events: BTreeMap::new(),
             documents: documents

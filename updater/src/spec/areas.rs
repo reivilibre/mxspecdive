@@ -319,6 +319,7 @@ mod tests {
             "m.room.tombstone",
         ];
         Spec {
+            definitions: BTreeMap::new(),
             operations: operations.into_iter().map(|o| (o.key(), o)).collect(),
             events: events.iter().map(|e| (e.to_string(), event(e))).collect(),
             documents: documents
