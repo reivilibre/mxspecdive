@@ -33,12 +33,14 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
     let requires = stack::load(store)?;
     let current = stack::current(store, &requires, spec_commit)?;
     let included = msc::included(store)?;
+    let (mut with_text, mut converted, mut reviewed) = (0, 0, 0);
     for meta in &included {
         let subject = msc::dir(meta.number);
         // Without a proposal file there is nothing to work on.
         if meta.text_hash.is_none() {
             continue;
         }
+        with_text += 1;
         match store.read_toml::<Conversion>(&conversion_path(meta.number))? {
             None => gap(
                 subject.clone(),
@@ -85,10 +87,14 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
                             &conversion.base_commit[..12]
                         ),
                     );
+                } else {
+                    converted += 1;
                 }
             }
         }
-        if !store.exists(&crate::jobs::ambiguity::path(meta.number)) {
+        if store.exists(&crate::jobs::ambiguity::path(meta.number)) {
+            reviewed += 1;
+        } else {
             gap(
                 subject.clone(),
                 "not-reviewed",
@@ -96,6 +102,8 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
             );
         }
     }
+    progress.push(progress_of("conversion", None, converted, with_text));
+    progress.push(progress_of("msc-review", None, reviewed, with_text));
 
     // Implementations are only audited against the MSCs their code mentions.
     for implementation in &config.implementations {
@@ -104,12 +112,16 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
             continue;
         };
         let mentioned = mentioned_mscs(&checkout, &commit);
+        let (mut audited, mut auditable) = (0, 0);
         for meta in included
             .iter()
             .filter(|m| m.text_hash.is_some() && mentioned.contains(&m.number))
         {
+            auditable += 1;
             let support = support_path(meta.number, &implementation.id);
-            if !store.exists(&support) {
+            if store.exists(&support) {
+                audited += 1;
+            } else {
                 gap(
                     support.trim_end_matches(".toml").to_owned(),
                     "msc-not-audited",
@@ -117,6 +129,12 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
                 );
             }
         }
+        progress.push(progress_of(
+            "msc-audit",
+            Some(&implementation.id),
+            audited,
+            auditable,
+        ));
     }
 
     // The base spec, in aggregate.
@@ -258,14 +276,14 @@ fn ticket_gaps(repos: &[RepoRef], cursors: &Cursors, tickets: &[(String, Ticket)
     gaps.sort();
     Gaps {
         progress: vec![
-            progress("ticket-fetch", None, fetched, repos.len()),
-            progress("ticket-correlation", None, correlated, candidates_total),
+            progress_of("ticket-fetch", None, fetched, repos.len()),
+            progress_of("ticket-correlation", None, correlated, candidates_total),
         ],
         gap: gaps,
     }
 }
 
-fn progress(kind: &str, implementation: Option<&str>, done: usize, total: usize) -> Progress {
+fn progress_of(kind: &str, implementation: Option<&str>, done: usize, total: usize) -> Progress {
     Progress {
         kind: kind.to_owned(),
         implementation: implementation.map(str::to_owned),
