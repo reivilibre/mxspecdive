@@ -10,14 +10,20 @@
 //! Memories persist in the data repo under `agent-memory/<scope>/`, one
 //! scope per kind of task (and per implementation for audits). They are
 //! seeded into each job's workspace before the agent runs and collected
-//! after it succeeds, in their own commit so a bad note can be reverted
+//! after the job succeeds, in their own commit so a bad note can be reverted
 //! alone. They're not job inputs: a new note doesn't make anything stale.
+//!
+//! Jobs of the same scope can run at the same time, so what a job keeps is
+//! what it changed since it was seeded, merged into the scope as it is by
+//! then (a note both changed ends up as the last one left it).
 //!
 //! Notes are written by an agent that reads untrusted material, so they are
 //! capped in size and the prompt tells the agent never to treat them as
 //! instructions.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::{Context as _, Result};
 
@@ -57,23 +63,41 @@ fn maki_memories(workspace: &Path) -> PathBuf {
         .join("memories")
 }
 
+/// A scope's notes, by path within it.
+pub type Notes = Vec<(String, Vec<u8>)>;
+
+/// What a job seeded, to collect from once it succeeds.
+#[derive(Debug, Clone)]
+pub struct Seeded {
+    pub scope: String,
+    pub workspace: PathBuf,
+    pub notes: Notes,
+}
+
+/// Held while merging a job's notes and committing them, so that jobs
+/// finishing together don't lose each other's.
+static KEEPING: Mutex<()> = Mutex::new(());
+
 /// Copies a scope's memories into the job's workspace for Maki to find.
-pub fn seed(store: &Store, scope: &str, workspace: &Path) -> Result<()> {
+/// Returns what it copied.
+pub fn seed(store: &Store, scope: &str, workspace: &Path) -> Result<Notes> {
     let target = maki_memories(workspace);
     std::fs::create_dir_all(&target)?;
-    for (rel, content) in read_tree(&store.path(&path(scope)))? {
-        let file = target.join(&rel);
+    let notes = read_tree(&store.path(&path(scope)))?;
+    for (rel, content) in &notes {
+        let file = target.join(rel);
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(file, content)?;
     }
-    Ok(())
+    Ok(notes)
 }
 
-/// Copies the job's memories back into the data repo (uncommitted).
-/// Returns whether they changed. Memories over the limits are not kept.
-pub fn collect(store: &Store, scope: &str, workspace: &Path) -> Result<bool> {
+/// Merges what the job changed in its memories since `seeded` into the data
+/// repo (uncommitted). Returns whether that changed anything. Memories over
+/// the limits are not kept.
+pub fn collect(store: &Store, scope: &str, workspace: &Path, seeded: &Notes) -> Result<bool> {
     let source = maki_memories(workspace);
     if !source.exists() {
         log::warn!(
@@ -89,23 +113,41 @@ pub fn collect(store: &Store, scope: &str, workspace: &Path) -> Result<bool> {
             return Ok(false);
         }
     };
-    let total: u64 = files.iter().map(|(_, c)| c.len() as u64).sum();
-    if files.len() > MAX_FILES || total > MAX_TOTAL_BYTES {
+    let stored = read_tree(&store.path(&path(scope)))?;
+    let before: BTreeMap<&String, &Vec<u8>> = seeded.iter().map(|(k, v)| (k, v)).collect();
+    let after: BTreeMap<&String, &Vec<u8>> = files.iter().map(|(k, v)| (k, v)).collect();
+    let mut merged: BTreeMap<&String, &Vec<u8>> = stored.iter().map(|(k, v)| (k, v)).collect();
+    for rel in before.keys().chain(after.keys()) {
+        match (before.get(rel), after.get(rel)) {
+            (old, new) if old == new => {}
+            (_, Some(new)) => {
+                merged.insert(rel, new);
+            }
+            (_, None) => {
+                merged.remove(rel);
+            }
+        }
+    }
+    let total: u64 = merged.values().map(|c| c.len() as u64).sum();
+    if merged.len() > MAX_FILES || total > MAX_TOTAL_BYTES {
         log::warn!(
             "not keeping agent memory for {scope}: {} files, {total} bytes is over the limit",
-            files.len()
+            merged.len()
         );
         return Ok(false);
     }
-    let stored = read_tree(&store.path(&path(scope)))?;
-    if stored == files {
+    let merged: Notes = merged
+        .into_iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if stored == merged {
         return Ok(false);
     }
     let dir = store.path(&path(scope));
     if dir.exists() {
         std::fs::remove_dir_all(&dir)?;
     }
-    for (rel, content) in &files {
+    for (rel, content) in &merged {
         store.write_text(
             &format!("{}/{rel}", path(scope)),
             &String::from_utf8_lossy(content),
@@ -114,9 +156,20 @@ pub fn collect(store: &Store, scope: &str, workspace: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Throws away uncommitted memory changes, e.g. after the job failed.
-pub fn discard(store: &Store, scope: &str) {
-    store.discard(&path(scope));
+/// Collects and commits what job `key` changed in its memories.
+pub fn keep(store: &Store, seeded: &Seeded, key: &str) -> Result<()> {
+    let _keeping = KEEPING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let rel = path(&seeded.scope);
+    if let Err(e) = collect(store, &seeded.scope, &seeded.workspace, &seeded.notes) {
+        log::warn!("not keeping agent memory for {}: {e:#}", seeded.scope);
+        // Leave nothing half-written for the next job's commit.
+        store.discard(&rel);
+        return Ok(());
+    }
+    store.commit(&[&rel], &format!("{rel}: update from {key}"))?;
+    Ok(())
 }
 
 /// Every regular file under `dir`, by relative path, sorted. Fails on

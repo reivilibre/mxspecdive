@@ -15,6 +15,7 @@ pub mod divergence;
 pub mod spec_audit;
 pub mod spec_review;
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -278,6 +279,8 @@ pub struct Context<'a> {
     /// `MSD_HOST_PATH_MAP`).
     pub scratch: PathBuf,
     pub model: String,
+    /// The agent memory the running job was seeded with, if any.
+    pub seeded: RefCell<Option<crate::memory::Seeded>>,
 }
 
 impl Context<'_> {
@@ -323,9 +326,14 @@ impl Context<'_> {
         mut validate: impl FnMut() -> Result<T, Vec<String>>,
     ) -> Result<T> {
         let key = job.key();
-        let scope = job.memory_scope();
-        if let Some(scope) = &scope {
-            crate::memory::seed(self.store, scope, workspace)?;
+        if let Some(scope) = job.memory_scope() {
+            let notes = crate::memory::seed(self.store, &scope, workspace)?;
+            // Kept (and committed by `run`) only once the job succeeds.
+            *self.seeded.borrow_mut() = Some(crate::memory::Seeded {
+                scope,
+                workspace: workspace.to_owned(),
+                notes,
+            });
         }
         let outcome = self.call_agent(&key, workspace, mounts, prompt, false)?;
         if !outcome.success {
@@ -337,14 +345,7 @@ impl Context<'_> {
         let mut attempt = 0;
         loop {
             match validate() {
-                Ok(value) => {
-                    // Kept (and committed by `run`) only once the job
-                    // succeeds.
-                    if let Some(scope) = &scope {
-                        crate::memory::collect(self.store, scope, workspace)?;
-                    }
-                    return Ok(value);
-                }
+                Ok(value) => return Ok(value),
                 Err(problems) if attempt >= self.config.playpen.max_fix_attempts => {
                     bail!(
                         "output still invalid after {attempt} fix-up(s):\n- {}",
@@ -509,14 +510,10 @@ pub fn run(ctx: &mut Context) -> Result<()> {
         done += 1;
         *profile_done += 1;
         let result = run_job(ctx, job);
-        if let Some(scope) = job.memory_scope() {
-            let rel = crate::memory::path(&scope);
-            if result.is_ok() {
-                ctx.store
-                    .commit(&[&rel], &format!("{rel}: update from {key}"))?;
-            } else {
-                crate::memory::discard(ctx.store, &scope);
-            }
+        if let Some(seeded) = ctx.seeded.take()
+            && result.is_ok()
+        {
+            crate::memory::keep(ctx.store, &seeded, &key)?;
         }
         match result {
             Ok(()) => {

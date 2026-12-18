@@ -160,6 +160,7 @@ fn main() -> Result<()> {
                 usage: &usage,
                 scratch: cli.scratch.clone(),
                 model,
+                seeded: Default::default(),
             };
             for job in jobs::plan(&ctx)? {
                 println!(
@@ -235,6 +236,7 @@ fn run_jobs(
         usage: &proxy.usage,
         scratch: cli.scratch.canonicalize()?,
         model: secrets.model.clone(),
+        seeded: Default::default(),
     };
     jobs::run(&mut ctx)?;
     log::info!("LLM usage this run: {}", proxy.usage.tally());
