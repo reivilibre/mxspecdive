@@ -1,0 +1,4 @@
+# Results show the title already (Pagefind takes it from the first `h1`
+# regardless), so excerpts shouldn't repeat it.
+exclude_selectors:
+  - main h1
