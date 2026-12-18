@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { headingId, headingSource, renderMarkdown } from "./markdown.ts";
+import { headingId, headingSource, inlineHtml, plainText, renderMarkdown } from "./markdown.ts";
 
 test("heading IDs follow Hugo's", () => {
   assert.equal(headingId("`m.room.member` & friends"), "mroommember--friends");
@@ -52,4 +52,11 @@ test("rewrites links", async () => {
   });
   assert.match(html, /href="\/spec\/rooms\/#v9"/);
   assert.match(html, /href="https:\/\/example.org"/);
+});
+
+test("renders code spans in short text, escaping the rest", () => {
+  assert.equal(inlineHtml("`m.change_password` capability"), "<code>m.change_password</code> capability");
+  assert.equal(inlineHtml("a <b> & `<c>`"), "a &lt;b&gt; &amp; <code>&lt;c&gt;</code>");
+  assert.equal(inlineHtml("unpaired ` tick"), "unpaired ` tick");
+  assert.equal(plainText("`relType` and `eventType`"), "relType and eventType");
 });
