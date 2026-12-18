@@ -888,6 +888,30 @@ mod tests {
     }
 
     #[test]
+    fn forgets_failures_of_jobs_no_longer_planned() {
+        let failure = || Failure {
+            inputs_hash: String::new(),
+            count: 1,
+            last_error: String::new(),
+        };
+        let mut failures = Failures::default();
+        failures
+            .job
+            .insert("msc/1: spec-conversion".into(), failure());
+        failures
+            .job
+            .insert("tickets/a/1+7: ticket-correlation".into(), failure());
+        let jobs = [job(Profile::SpecConversion, Subject::Msc(meta(1)))];
+
+        assert!(forget_unplanned(&mut failures, &jobs));
+        assert_eq!(
+            failures.job.keys().collect::<Vec<_>>(),
+            ["msc/1: spec-conversion"]
+        );
+        assert!(!forget_unplanned(&mut failures, &jobs));
+    }
+
+    #[test]
     fn slugs() {
         assert!(is_slug("missing-max-length-2"));
         assert!(!is_slug("Missing"));
