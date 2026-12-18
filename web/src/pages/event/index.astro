@@ -1,27 +1,78 @@
 ---
+import Inline from "../../components/Inline.astro";
 import MscPill from "../../components/MscPill.astro";
-import { site } from "../../data/site.ts";
+import { site, type EventPage } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
+import { eventKind, type EventKind } from "../../lib/eventkinds.ts";
 
-const pages = [...site().eventPages.values()].sort((a, b) => a.eventType.localeCompare(b.eventType));
+const KINDS: { kind: EventKind; title: string; summary: string }[] = [
+  {
+    kind: "state",
+    title: "State events",
+    summary: "Room events with a state key, making up the room's state. Sent between servers as PDUs.",
+  },
+  {
+    kind: "message",
+    title: "Message events",
+    summary: "Room events without a state key. Sent between servers as PDUs.",
+  },
+  {
+    kind: "ephemeral",
+    title: "Ephemeral events",
+    summary: "Not kept in the room's history. Sent between servers as EDUs.",
+  },
+  {
+    kind: "to-device",
+    title: "To-device events",
+    summary: "Sent to specific devices rather than rooms. Sent between servers inside `m.direct_to_device` EDUs.",
+  },
+  {
+    kind: "account-data",
+    title: "Account data",
+    summary: "Stored by a user's homeserver for their clients. Never sent between servers.",
+  },
+  {
+    kind: "other",
+    title: "Other events",
+    summary: "Not sorted into a kind. Some of these are parts of events rather than events.",
+  },
+];
+
+const byKind = new Map<EventKind, EventPage[]>();
+for (const page of [...site().eventPages.values()].sort((a, b) => a.eventType.localeCompare(b.eventType))) {
+  const kind = eventKind(page.eventType, page.variants[0]!.schema);
+  const list = byKind.get(kind) ?? [];
+  list.push(page);
+  byKind.set(kind, list);
+}
 ---
 
 <Base title="Events">
   <h1>Events</h1>
   <p class="lede">Every event type in the spec, and every event type an included MSC proposes.</p>
-  <ul class="plain columns event-list">
-    {
-      pages.map((p) => {
-        const proposed = p.variants.every((v) => v.addedBy !== undefined) ? p.variants[0]?.addedBy : undefined;
-        return (
-          <li>
-            <a href={`/event/${p.eventType}/`}>
-              <code>{p.eventType}</code>
-            </a>
-            {proposed !== undefined && <MscPill number={proposed} />}
-          </li>
-        );
-      })
-    }
-  </ul>
+  {
+    KINDS.filter(({ kind }) => byKind.has(kind)).map(({ kind, title, summary }) => (
+      <section>
+        <h2 id={kind}>
+          {title} <span class="lede">{byKind.get(kind)!.length}</span>
+        </h2>
+        <p>
+          <Inline text={summary} />
+        </p>
+        <ul class="plain columns event-list">
+          {byKind.get(kind)!.map((p) => {
+            const proposed = p.variants.every((v) => v.addedBy !== undefined) ? p.variants[0]?.addedBy : undefined;
+            return (
+              <li>
+                <a href={`/event/${p.eventType}/`}>
+                  <code>{p.eventType}</code>
+                </a>
+                {proposed !== undefined && <MscPill number={proposed} />}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    ))
+  }
 </Base>
