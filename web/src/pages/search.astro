@@ -17,6 +17,7 @@ import Base from "../layouts/Base.astro";
       form such as <a href="/api/sync/"><code>/api/sync</code></a>.
     </p>
   </noscript>
+  <p class="search-shortcut" hidden></p>
   <nav class="tabs" aria-label="Results" hidden>
     <a href="?tab=spec" data-tab="spec">Spec</a>
     <a href="?tab=msc" data-tab="msc">MSCs</a>
@@ -27,7 +28,7 @@ import Base from "../layouts/Base.astro";
 </Base>
 
 <script>
-  import { startsOnMscs } from "../lib/search.ts";
+  import { endpointRoute, mscNumber, startsOnMscs } from "../lib/search.ts";
 
   /** The parts of Pagefind's API used here. */
   interface Pagefind {
@@ -51,6 +52,7 @@ import Base from "../layouts/Base.astro";
   const PAGE_SIZE = 10;
 
   const input = document.querySelector<HTMLInputElement>("#search-query")!;
+  const shortcut = document.querySelector<HTMLElement>(".search-shortcut")!;
   const tabs = document.querySelector<HTMLElement>("nav.tabs")!;
   const status = document.querySelector<HTMLElement>(".search-status")!;
   const list = document.querySelector<HTMLOListElement>(".search-results")!;
@@ -64,6 +66,7 @@ import Base from "../layouts/Base.astro";
   let shown = 0;
   // Which search the results on show are from, as results load in pieces.
   let generation = 0;
+  let shortcutQuery = "";
 
   // A variable, so that Vite leaves the import (made by Pagefind after the
   // build) alone.
@@ -81,6 +84,36 @@ import Base from "../layouts/Base.astro";
     }
     const search = next.toString();
     return search === "" ? location.pathname : `?${search}`;
+  }
+
+  /** A link to the page the query names, if there is one. */
+  async function showShortcut(query: string) {
+    shortcutQuery = query;
+    const msc = mscNumber(query);
+    const route = endpointRoute(query);
+    const target = msc !== undefined ? `/msc/${msc}/` : route !== undefined ? `${route}/` : undefined;
+    const found =
+      target !== undefined &&
+      (await fetch(target, { method: "HEAD" }).then(
+        (r) => r.ok,
+        () => false,
+      ));
+    if (shortcutQuery !== query) {
+      return;
+    }
+    shortcut.hidden = !found;
+    if (found) {
+      const a = document.createElement("a");
+      a.href = target;
+      if (msc !== undefined) {
+        a.textContent = `MSC${msc}`;
+      } else {
+        const code = document.createElement("code");
+        code.textContent = route!;
+        a.append(code);
+      }
+      shortcut.replaceChildren("Go to ", a);
+    }
   }
 
   async function showMore() {
@@ -138,6 +171,7 @@ import Base from "../layouts/Base.astro";
     const query = input.value.trim();
     const tab = chosenTab ?? (startsOnMscs(query) ? "msc" : "spec");
     history.replaceState(null, "", href(query, chosenTab));
+    void showShortcut(query);
     if (query === "") {
       generation++;
       tabs.hidden = true;

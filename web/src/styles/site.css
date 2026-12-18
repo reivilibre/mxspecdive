@@ -1235,14 +1235,21 @@ dl.gap-progress {
   }
 }
 
-/* The search page. */
+/* The search page: a shortcut to the page a query names, then results. */
 /* Oat's display rules would otherwise show what the script has hidden. */
+.search-shortcut[hidden],
 nav.tabs[hidden],
 .search-more[hidden] {
   display: none;
 }
 .search-page input {
   width: 100%;
+}
+.search-shortcut {
+  margin-block: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-large);
 }
 .search-status {
   color: var(--muted-foreground);
