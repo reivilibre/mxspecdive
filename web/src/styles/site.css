@@ -586,6 +586,17 @@ nav.tabs {
     color: var(--accent);
     border-bottom-color: var(--accent);
   }
+  /* Off to the forge, so set apart from the views. */
+  a.external {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-inline-start: auto;
+  }
+  a.external svg {
+    width: 1em;
+    height: 1em;
+  }
 }
 
 /* Previous and next areas, at the end of one. */

@@ -1,4 +1,6 @@
 ---
+import ExternalLink from "@lucide/astro/icons/external-link";
+
 import type { Msc } from "../data/load.ts";
 import { site } from "../data/site.ts";
 import Avatar from "./Avatar.astro";
@@ -29,7 +31,6 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
         </span>
       )
     }
-    <a class="pill" href={meta.url}>pull request #{meta.pull_request}</a>
   </p>
   <p class="lede">
     By <Avatar login={meta.author} />{meta.author} · opened {meta.created_at.slice(0, 10)} · updated {meta.updated_at.slice(0, 10)}
@@ -42,6 +43,9 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
     >
     <a href={`/msc/${meta.number}/nitpicks/`} aria-current={current === "nitpicks" ? "page" : undefined}
       >Nitpicks{nitpicks > 0 && ` (${nitpicks})`}</a
+    >
+    <a class="external" href={meta.url} title={`Pull request #${meta.pull_request}`}
+      >PR <ExternalLink aria-hidden="true" /></a
     >
   </nav>
 </header>
