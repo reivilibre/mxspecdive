@@ -4,7 +4,7 @@
 import Inline from "../components/Inline.astro";
 import NoteBody from "../components/NoteBody.astro";
 import NoteIcon from "../components/NoteIcon.astro";
-import { site } from "../data/site.ts";
+import { nitpickGroup, site } from "../data/site.ts";
 import Base from "../layouts/Base.astro";
 
 const s = site();
@@ -13,13 +13,13 @@ for (const note of s.nitpicks) {
   const group =
     "msc" in note.from
       ? {
-          id: `msc${note.from.msc}`,
+          id: nitpickGroup(note.from),
           href: `/msc/${note.from.msc}/`,
           title: `MSC${note.from.msc}: ${(s.data.mscs.get(note.from.msc)?.meta.title ?? "")
             .replace(/^\[?WIP\]?\s*/i, "")
             .replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "")}`,
         }
-      : { id: note.from.area.id.replace(/[#/]/g, "-"), href: s.areaRoute(note.from.area), title: note.from.area.title };
+      : { id: nitpickGroup(note.from), href: s.areaRoute(note.from.area), title: note.from.area.title };
   const existing = groups.get(group.id) ?? { ...group, notes: [] };
   existing.notes.push(note);
   groups.set(group.id, existing);

@@ -4,6 +4,7 @@ import type { GetStaticPaths } from "astro";
 import Inline from "../../../components/Inline.astro";
 import MscHeader from "../../../components/MscHeader.astro";
 import Toc from "../../../components/nav/Toc.astro";
+import NitpickLink from "../../../components/NitpickLink.astro";
 import NoteList from "../../../components/NoteList.astro";
 import Prose from "../../../components/Prose.astro";
 import type { Msc } from "../../../data/load.ts";
@@ -141,4 +142,5 @@ for (const area of s.data.areas) {
   </section>
 
   <NoteList notes={notes} />
+  <NitpickLink from={{ msc: n }} />
 </Base>

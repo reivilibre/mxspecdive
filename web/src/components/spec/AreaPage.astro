@@ -3,6 +3,7 @@
 // about it.
 import Inline from "../Inline.astro";
 import Toc from "../nav/Toc.astro";
+import NitpickLink from "../NitpickLink.astro";
 import NoteList from "../NoteList.astro";
 import Prose from "../Prose.astro";
 import SupportTable from "../SupportTable.astro";
@@ -88,6 +89,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
     )
   }
   <NoteList notes={notes} />
+  <NitpickLink from={{ area }} />
   <nav aria-label="Areas" class="pager">
     {
       previous && (

@@ -169,6 +169,11 @@ export function eventKindGroups(): ((typeof EVENT_KINDS)[number] & { pages: Even
   return EVENT_KINDS.filter(({ kind }) => byKind.has(kind)).map((k) => ({ ...k, pages: byKind.get(k.kind)! }));
 }
 
+/** Where a nitpick is listed on the nitpicking page, by whose review found it. */
+export function nitpickGroup(from: { msc: number } | { area: S.AreaEntry }): string {
+  return "msc" in from ? `msc${from.msc}` : from.area.id.replace(/[#/]/g, "-");
+}
+
 /** The part of the site a page is in, if that part has a sidebar. */
 export function sidebarPart(path: string): "spec" | "api" | "event" | "msc" | undefined {
   return /^\/(spec|api|event|msc)\//.exec(path)?.[1] as "spec" | "api" | "event" | "msc" | undefined;
@@ -309,6 +314,7 @@ function build(d: Data): Site {
       const note: Note = { kind: "ambiguity", ambiguity, from: { msc: msc.meta.number } };
       if (ambiguity.severity === "low") {
         nitpicks.push(note);
+        continue;
       }
       push(notesByMsc, msc.meta.number, note);
       placeBySchemaAnchor(note);
@@ -322,6 +328,7 @@ function build(d: Data): Site {
       const note: Note = { kind: "ambiguity", ambiguity, from: { area } };
       if (ambiguity.severity === "low") {
         nitpicks.push(note);
+        continue;
       }
       push(notesByArea, area.id, note);
       placeBySchemaAnchor(note);

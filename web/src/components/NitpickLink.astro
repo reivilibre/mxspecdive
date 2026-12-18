@@ -1,0 +1,21 @@
+---
+// Where the low-severity ambiguities left off a page are.
+import { nitpickGroup, site } from "../data/site.ts";
+import type { AreaEntry } from "../data/schema.ts";
+
+interface Props {
+  from: { msc: number } | { area: AreaEntry };
+}
+
+const group = nitpickGroup(Astro.props.from);
+const count = site().nitpicks.filter((n) => nitpickGroup(n.from) === group).length;
+---
+
+{
+  count > 0 && (
+    <p class="lede">
+      {count} low-severity {count === 1 ? "ambiguity is" : "ambiguities are"} on the{" "}
+      <a href={`/nitpicks/#${group}`}>nitpicking page</a>.
+    </p>
+  )
+}
