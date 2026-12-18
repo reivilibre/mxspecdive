@@ -308,6 +308,20 @@ mod tests {
     }
 
     #[test]
+    fn finds_included_definitions() {
+        let text = "{{% definition path=\"api/server-server/definitions/edu\" %}}\n\n\
+                    {{% event-fields event_type=\"room_event\" %}}\n\n\
+                    {{% event event=\"m.room.tombstone\" %}}\n";
+        assert_eq!(
+            included_definitions(text),
+            [
+                "api/server-server/definitions/edu",
+                "event-schemas/schema/core-event-schema/room_event"
+            ]
+        );
+    }
+
+    #[test]
     fn splits_at_second_level_headings() {
         let text = "---\ntitle: Rooms\n---\n\nIntro text.\n\n## Upgrades\n\nUpgrade prose.\n\n\
                     {{% http-api spec=\"client-server\" api=\"room_upgrades\" %}}\n\n\
