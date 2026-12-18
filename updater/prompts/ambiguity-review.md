@@ -17,9 +17,7 @@ or answers that could reasonably be read more than one way. For example:
 - wording that is unclear, or a schema that is missing or incomplete.
 
 Ignore matters of taste, and anything the current specification already
-answers. For each gap, give **advice**: what an implementer should do to
-maximise compatibility and sanity until the MSC answers it. It is only advice,
-so be concrete, but don't present it as what the MSC says.
+answers.
 
 Write `/work/out/ambiguities.toml` in exactly this format, one
 `[[ambiguity]]` per gap:
@@ -40,7 +38,6 @@ description = "What is unanswered or ambiguous, and why it matters."
 # phrase, not a whole section. Use "" only if the gap is about something
 # missing altogether.
 quote = "The room name is a string."
-advice = "What implementers should do meanwhile, and why."
 # true only for a gap from an earlier review that the MSC now answers.
 resolved = false
 ```

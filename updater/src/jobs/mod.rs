@@ -40,6 +40,23 @@ const ROUND_UP_EVERY: Duration = Duration::from_secs(60);
 /// Prepended to every profile's prompt.
 const COMMON_PROMPT: &str = include_str!("../../prompts/common.md");
 
+/// Prompts changed in ways that don't call for redoing what they made:
+/// the profile, the version its outputs were made with, and the version of
+/// the prompt as it is now. A pin lapses when the prompt changes again.
+const PINNED_PROMPTS: [(Profile, &str, &str); 2] = [
+    // Advice was dropped from reviews; reviews with it are still good.
+    (
+        Profile::AmbiguityReview,
+        "sha256:04ce1401fd5f174475c27070d72df477a3353a39042bef41e3c0061230272a4a",
+        "sha256:e4f68eb8ddf584ec93a7a35c71a8d3d5349d6c1393ef9c0bcae6f7c2c5dd897c",
+    ),
+    (
+        Profile::SpecAmbiguityReview,
+        "sha256:5791f4893e7925a53ad3025a1fb501f40cc0f63f28ec11006100de155b213409",
+        "sha256:adddc28badc3677ab0e4011dc61aa276f142063d1910e9f8c033d8d1c0897e1b",
+    ),
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Profile {
     SpecConversion,
@@ -76,8 +93,17 @@ impl Profile {
         }
     }
 
-    /// Changes whenever the prompt does, making its outputs stale.
+    /// Changes whenever the prompt does, making its outputs stale, unless
+    /// it's pinned (see `PINNED_PROMPTS`).
     pub fn prompt_version(self) -> String {
+        let version = self.unpinned_prompt_version();
+        PINNED_PROMPTS
+            .iter()
+            .find(|(profile, _, now)| *profile == self && *now == version)
+            .map_or(version, |(_, then, _)| (*then).to_owned())
+    }
+
+    fn unpinned_prompt_version(self) -> String {
         hash_str(&format!("{COMMON_PROMPT}\n{}", self.prompt()))
     }
 }
@@ -537,6 +563,19 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn pinned_prompts_have_not_lapsed() {
+        for (profile, then, now) in PINNED_PROMPTS {
+            assert_eq!(
+                profile.unpinned_prompt_version(),
+                now,
+                "{} changed since it was pinned: remove its pin",
+                profile.name()
+            );
+            assert_eq!(profile.prompt_version(), then);
+        }
     }
 
     #[test]

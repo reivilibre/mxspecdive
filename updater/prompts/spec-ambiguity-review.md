@@ -25,10 +25,7 @@ example:
 - wording that is unclear, or a schema that is missing or incomplete.
 
 Ignore matters of taste, and anything the rest of the specification
-answers. For each gap, give **advice**: what an implementer should do to
-maximise compatibility and sanity until the specification answers it. It is
-only advice, so be concrete, but don't present it as what the specification
-says.
+answers.
 
 Write `/work/out/ambiguities.toml` in exactly this format, one
 `[[ambiguity]]` per gap:
@@ -48,7 +45,6 @@ description = "What is unanswered or ambiguous, and why it matters."
 # Where the gap is. Either text copied exactly from /work/area.md (a
 # sentence or phrase, not a whole section)...
 quote = "The room name is a string."
-advice = "What implementers should do meanwhile, and why."
 # true only for a gap from an earlier review that the text now answers.
 resolved = false
 
@@ -63,7 +59,6 @@ description = "…"
 api = "client-server"
 operation_id = "createRoom"
 pointer = "/requestBody/content/application~1json/schema/properties/name"
-advice = "…"
 ```
 
 Write an empty file if you find nothing worth reporting.
