@@ -14,11 +14,14 @@ const { msc, current } = Astro.props;
 const { meta } = msc;
 const title = meta.title.replace(/^\[?WIP\]?\s*/i, "").replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "");
 const nitpicks = site().nitpicks.filter((note) => "msc" in note.from && note.from.msc === meta.number).length;
+// Search results would otherwise give every view of the MSC the same title.
+const views = { text: undefined, changes: "changes", support: "implementation support", nitpicks: "nitpicks" };
+const view = views[current];
 const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
 ---
 
 <header>
-  <h1>MSC{meta.number}: {title}</h1>
+  <h1 data-pagefind-meta={view && `title:MSC${meta.number}: ${title} (${view})`}>MSC{meta.number}: {title}</h1>
   <p class="pills" data-pagefind-ignore>
     <span class:list={["pill", { ok: meta.state === "merged", removed: meta.state === "closed" }]}>{meta.state}</span>
     {fcp.map((l) => <span class="pill warn">{l.replace(/-/g, " ")}</span>)}
