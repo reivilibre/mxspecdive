@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appliesTo, escapePointer, rows, typeLabel } from "./schema.ts";
+import { appliesTo, escapePointer, mapTypes, rows, typeLabel } from "./schema.ts";
 
 const EVENT = {
   allOf: [{ properties: { type: { type: "string" }, sender: { type: "string" } }, required: ["type"] }],
@@ -66,6 +66,58 @@ test("type labels", () => {
     "{string: integer}",
   );
   assert.equal(typeLabel({ oneOf: [{ type: "string" }, { type: "integer" }] }), "string | integer");
+});
+
+const ROOMS = {
+  type: "object",
+  properties: {
+    join: {
+      title: "Joined Rooms",
+      type: "object",
+      patternProperties: {
+        "^!": {
+          title: "Joined Room",
+          type: "object",
+          "x-pattern-format": "mx-room-id",
+          properties: {
+            summary: { type: "object", properties: { heroes: { type: "array", items: { type: "string" } } } },
+            receipts: {
+              type: "object",
+              additionalProperties: { type: "object", properties: { ts: { type: "integer" } } },
+            },
+          },
+        },
+      },
+    },
+    counts: { type: "object", additionalProperties: { type: "integer" } },
+  },
+};
+
+test("maps are labelled by their keys and values, even when titled", () => {
+  assert.equal(typeLabel(ROOMS.properties.join), "{Room ID: Joined Room}");
+  assert.equal(typeLabel(ROOMS.properties.counts), "{string: integer}");
+});
+
+test("maps of objects become types of their own, not rows", () => {
+  assert.deepEqual(
+    rows(ROOMS, "").map((r) => r.path),
+    ["join", "counts"],
+  );
+  assert.deepEqual(
+    mapTypes(ROOMS, "").map((t) => [t.title, t.pointer, t.from]),
+    [
+      ["Joined Room", "/properties/join/patternProperties/^!", "/properties/join"],
+      [
+        "receipts value",
+        "/properties/join/patternProperties/^!/properties/receipts/additionalProperties",
+        "/properties/join/patternProperties/^!/properties/receipts",
+      ],
+    ],
+  );
+  assert.deepEqual(
+    rows(mapTypes(ROOMS, "")[0]!.schema, "").map((r) => r.path),
+    ["summary", "summary.heroes", "receipts"],
+  );
 });
 
 test("escapes pointer tokens", () => {
