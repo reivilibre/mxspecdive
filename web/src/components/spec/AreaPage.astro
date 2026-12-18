@@ -89,10 +89,21 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
   }
   <NoteList notes={notes} />
   <nav aria-label="Areas" class="pager">
-    <p>
-      {previous && <a href={s.areaRoute(previous)} rel="prev">← <Inline text={previous.title} /></a>}
-      {previous && next && " · "}
-      {next && <a href={s.areaRoute(next)} rel="next"><Inline text={next.title} /> →</a>}
-    </p>
+    {
+      previous && (
+        <a href={s.areaRoute(previous)} rel="prev">
+          <span class="direction">Previous</span>
+          <Inline text={previous.title} />
+        </a>
+      )
+    }
+    {
+      next && (
+        <a href={s.areaRoute(next)} rel="next">
+          <span class="direction">Next</span>
+          <Inline text={next.title} />
+        </a>
+      )
+    }
   </nav>
 </Base>

@@ -528,6 +528,53 @@ blockquote.box {
   }
 }
 
+/* A document's areas and the documents under it. */
+.area-list,
+.card-grid {
+  columns: 17rem;
+  column-gap: var(--space-8);
+
+  li {
+    break-inside: avoid;
+  }
+  a {
+    text-decoration: none;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+/* Previous and next areas, at the end of one. */
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin-block-start: var(--space-12);
+
+  a {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-large);
+    text-decoration: none;
+    &:hover {
+      border-color: var(--accent);
+    }
+  }
+  [rel="next"] {
+    grid-column: 2;
+    text-align: end;
+  }
+  .direction {
+    color: var(--muted-foreground);
+    font-size: var(--text-8);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+}
+
 /* Home page. */
 .hero {
   display: flex;
