@@ -456,6 +456,13 @@ h2 code {
   }
 }
 
+/* A stable path that doesn't exist yet. */
+h1.path del {
+  text-decoration-thickness: 2px;
+  text-decoration-color: color-mix(in srgb, var(--removed) 70%, transparent);
+  color: var(--muted-foreground);
+}
+
 /* Titles that are paths or identifiers. */
 h1.path code {
   padding: 0;

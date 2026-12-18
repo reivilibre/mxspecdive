@@ -32,6 +32,8 @@ interface Props {
 const { page, choices } = Astro.props;
 const s = site();
 const asked = `/${Astro.params.route}`;
+// An endpoint only MSCs propose has no stable path yet, just unstable ones.
+const proposedOnly = page !== undefined && page.operations.every((o) => o.addedBy !== undefined);
 ---
 
 {
@@ -42,17 +44,24 @@ const asked = `/${Astro.params.route}`;
         {page.version && <> · {page.version}</>}
       </p>
       <h1 class="path">
-        <code set:html={page.path.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+        {proposedOnly && page.aliases.length > 0 ? (
+          <del title="Not yet: only once the MSC is accepted">
+            <code set:html={page.path.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+          </del>
+        ) : (
+          <code set:html={page.path.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+        )}
       </h1>
       {page.aliases.length > 0 && (
         <p>
-          Also at{" "}
-          {page.aliases.map((a) => (
+          {proposedOnly ? "At" : "Also at"}{" "}
+          {page.aliases.map((a, i) => (
             <>
-              <code>{a.path}</code> <MscPill number={a.msc} />{" "}
+              {i > 0 && ", "}
+              <code>{a.path}</code> <MscPill number={a.msc} />
+              {i === page.aliases.length - 1 && "."}
             </>
           ))}
-          until the MSC is accepted.
         </p>
       )}
       {page.areas.length > 0 && (
