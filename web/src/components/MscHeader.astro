@@ -1,5 +1,6 @@
 ---
 import type { Msc } from "../data/load.ts";
+import Avatar from "./Avatar.astro";
 
 interface Props {
   msc: Msc;
@@ -29,7 +30,7 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
     <a class="pill" href={meta.url}>pull request #{meta.pull_request}</a>
   </p>
   <p class="lede">
-    By {meta.author} · opened {meta.created_at.slice(0, 10)} · updated {meta.updated_at.slice(0, 10)}
+    By <Avatar login={meta.author} />{meta.author} · opened {meta.created_at.slice(0, 10)} · updated {meta.updated_at.slice(0, 10)}
   </p>
   <nav class="tabs" aria-label="MSC">
     <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>

@@ -2,6 +2,7 @@
 import ArrowUp from "@lucide/astro/icons/arrow-up";
 
 import { noteSummary, site, type Note } from "../data/site.ts";
+import Avatar from "./Avatar.astro";
 import Inline from "./Inline.astro";
 import Markdown from "./Markdown.astro";
 import MscPill from "./MscPill.astro";
@@ -31,6 +32,7 @@ function shortCommit(commit: string): string {
 ---
 
 <p class="note-meta">
+  {note.kind === "thread" && <Avatar login={note.thread.author} />}
   {label}
   {backref && (
     <a class="backref" href={backref}>

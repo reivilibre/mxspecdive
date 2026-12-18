@@ -717,6 +717,16 @@ table.sources {
   }
 }
 
+/* GitHub avatars, next to names. */
+img.avatar {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  margin-inline-end: 0.3em;
+  border-radius: var(--radius-full);
+  vertical-align: -0.3em;
+}
+
 /* Pills: MSCs, spec and room versions, states. */
 .pill {
   display: inline-flex;

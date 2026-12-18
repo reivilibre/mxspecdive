@@ -1,0 +1,14 @@
+---
+// A GitHub user's avatar, if `scripts/avatars.ts` could fetch it.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+interface Props {
+  login: string;
+}
+
+const { login } = Astro.props;
+const shown = existsSync(join(process.cwd(), "public/avatars", `${login}.avif`));
+---
+
+{shown && <img class="avatar" src={`/avatars/${login}.avif`} alt="" width="20" height="20" loading="lazy" />}
