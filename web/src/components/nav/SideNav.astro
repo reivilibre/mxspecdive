@@ -1,6 +1,6 @@
 ---
 // The sidebar: what's in the part of the site the current page is in.
-import { apiSectionLabel, documentKey, pageHref, sidebarPart, site } from "../../data/site.ts";
+import { apiSectionLabel, documentKey, eventKindGroups, pageHref, sidebarPart, site } from "../../data/site.ts";
 import Inline from "../Inline.astro";
 import SpecTree from "./SpecTree.astro";
 
@@ -21,7 +21,7 @@ const endpoints = [...s.endpointPages.values()]
   .map((p) => ({ page: p, short: p.path.replace(/^\/_matrix\/[^/]+(\/(v\d+|r\d+))?/, "") || "/" }))
   .sort((a, b) => a.short.localeCompare(b.short));
 
-const events = part === "event" ? [...s.eventPages.keys()].sort() : [];
+const eventGroups = part === "event" ? eventKindGroups() : [];
 const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
 ---
 
@@ -77,12 +77,17 @@ const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
             <a href="/event/" aria-current={path === "/event/" ? "page" : undefined}>Events</a>
           </p>
           <ul>
-            {events.map((t) => (
-              <li>
-                <a href={`/event/${t}/`} aria-current={path === `/event/${t}/` ? "page" : undefined}>
-                  <code>{t}</code>
-                </a>
-              </li>
+            {eventGroups.map(({ title, pages }) => (
+              <>
+                <li class="group">{title}</li>
+                {pages.map(({ eventType: t }) => (
+                  <li>
+                    <a href={`/event/${t}/`} aria-current={path === `/event/${t}/` ? "page" : undefined}>
+                      <code>{t}</code>
+                    </a>
+                  </li>
+                ))}
+              </>
             ))}
           </ul>
         </>
