@@ -321,6 +321,22 @@ mod tests {
     }
 
     #[test]
+    fn advice_is_not_needed() {
+        let text = r#"
+[[ambiguity]]
+id = "room-name-max-length"
+title = "No maximum length for room names"
+category = "missing-limit"
+severity = "medium"
+description = "What is unanswered."
+quote = "The room name is a string."
+"#;
+        let agent: AgentAmbiguities = toml::from_str(text).unwrap();
+        let out = validate(&agent, quote_only).unwrap();
+        assert_eq!(out[0].advice, None);
+    }
+
+    #[test]
     fn agent_format_parses() {
         let text = r#"
 [[ambiguity]]
