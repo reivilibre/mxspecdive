@@ -5,7 +5,7 @@ name: Update data
 
 on:
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "37 10 * * *"
   workflow_dispatch:
 
 # One run at a time: each pushes to the data repo as it goes.
