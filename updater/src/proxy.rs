@@ -1,7 +1,9 @@
 //! The authenticating LLM proxy. The agent in the playpen only ever holds a
 //! random phantom token for this run; the proxy swaps it for the real API key
 //! on the way out, only forwards LLM API calls to the one configured
-//! upstream, and enforces this run's budget (in memory). It also tags every
+//! upstream, and enforces this run's budget (in memory): past the budget no
+//! new jobs start, but running agents may finish, up to a hard limit 20%
+//! above it. It also tags every
 //! request with one session ID per run, which OpenCode Go requires.
 //!
 //! So a prompt-injected agent can't steal the key, can't use the proxy to
@@ -49,8 +51,14 @@ pub struct Usage {
     tally: Mutex<Tally>,
 }
 
+/// How far past the budget running agents may go to finish: 20% more.
+fn hard_limit(max: u64) -> u64 {
+    max.saturating_add(max / 5)
+}
+
 impl Usage {
-    /// Why the budget is spent, if it is.
+    /// Why the budget (the soft limit) is spent, if it is: no new jobs may
+    /// start, but running ones may finish.
     pub fn exhaustion(&self) -> Option<String> {
         let tokens = self.tokens.load(Ordering::Relaxed);
         if tokens >= self.max_tokens {
@@ -64,6 +72,26 @@ impl Usage {
             return Some(format!(
                 "request budget spent ({requests}/{} requests)",
                 self.max_requests
+            ));
+        }
+        None
+    }
+
+    /// Why the hard limit is reached, if it is: the proxy refuses every
+    /// request, interrupting running agents.
+    pub fn hard_exhaustion(&self) -> Option<String> {
+        let tokens = self.tokens.load(Ordering::Relaxed);
+        let max_tokens = hard_limit(self.max_tokens);
+        if tokens >= max_tokens {
+            return Some(format!(
+                "hard token limit reached ({tokens}/{max_tokens} tokens)"
+            ));
+        }
+        let requests = self.requests.load(Ordering::Relaxed);
+        let max_requests = hard_limit(self.max_requests);
+        if requests >= max_requests {
+            return Some(format!(
+                "hard request limit reached ({requests}/{max_requests} requests)"
             ));
         }
         None
@@ -251,7 +279,7 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
         return respond_error(request, 403, &format!("path {path} is not allowed"));
     }
     // 402 rather than 429: agents retry 429s forever.
-    if let Some(reason) = usage.exhaustion() {
+    if let Some(reason) = usage.hard_exhaustion() {
         return respond_error(request, 402, &format!("this run's LLM {reason}"));
     }
     usage.requests.fetch_add(1, Ordering::Relaxed);
@@ -679,7 +707,19 @@ mod tests {
             ),
             502
         );
+        // Past the budget, running agents may still finish...
         proxy.usage.tokens.store(10, Ordering::Relaxed);
+        assert_eq!(
+            status(
+                agent
+                    .post(&url("/chat/completions"))
+                    .header("Authorization", &bearer)
+                    .send("{}")
+            ),
+            502
+        );
+        // ...up to the hard limit.
+        proxy.usage.tokens.store(12, Ordering::Relaxed);
         assert_eq!(
             status(
                 agent

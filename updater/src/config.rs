@@ -171,9 +171,10 @@ pub struct LlmConfig {
 pub struct Budget {
     pub max_jobs: u32,
     pub max_wall_minutes: u64,
-    /// Total LLM tokens (input + output) per run, enforced by the proxy.
+    /// Total LLM tokens (input + output) per run. No job starts past it;
+    /// the proxy cuts running agents off 20% above it.
     pub max_tokens: u64,
-    /// LLM requests per run, enforced by the proxy.
+    /// LLM requests per run, likewise.
     pub max_requests: u64,
     /// A job whose inputs failed this many times is skipped until they change.
     pub max_failures: u32,
