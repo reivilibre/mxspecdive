@@ -1,6 +1,6 @@
-//! `gaps.toml`: one structured list of everything still missing or uncertain
-//! — unconverted MSCs, open ambiguities, failing jobs, orphaned anchors —
-//! so that there's a list to work through.
+//! `gaps.toml`: one structured list of the work still to do — unconverted
+//! MSCs, missing reviews, failing jobs, orphaned anchors — so that there's a
+//! list to work through.
 
 use anyhow::Result;
 
@@ -8,7 +8,7 @@ use crate::config::{Config, RepoRef};
 use crate::git::head_commit;
 use crate::jobs::FAILURES;
 use crate::jobs::divergence::{mentioned_mscs, support_path};
-use crate::model::{Ambiguities, Conversion, Cursors, Failures, Gap, Gaps, PullState, Ticket};
+use crate::model::{Conversion, Cursors, Failures, Gap, Gaps, PullState, Ticket};
 use crate::msc;
 use crate::msc::CURSORS;
 use crate::overlay::conversion_path;
@@ -87,21 +87,12 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
                 }
             }
         }
-        match store.read_toml::<Ambiguities>(&crate::jobs::ambiguity::path(meta.number))? {
-            None => gap(
+        if !store.exists(&crate::jobs::ambiguity::path(meta.number)) {
+            gap(
                 subject.clone(),
                 "not-reviewed",
                 "no ambiguity review yet".into(),
-            ),
-            Some(review) => {
-                for ambiguity in review.ambiguity.iter().filter(|a| !a.resolved) {
-                    gap(
-                        format!("{subject}#{}", ambiguity.id),
-                        "open-ambiguity",
-                        ambiguity.title.clone(),
-                    );
-                }
-            }
+            );
         }
     }
 
@@ -127,23 +118,12 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
         }
     }
 
-    // The base spec: open ambiguities individually, coverage in aggregate.
+    // The base spec, in aggregate.
     let areas = crate::spec::areas::areas(spec);
-    let mut unreviewed = 0;
-    for area in &areas {
-        match store.read_toml::<Ambiguities>(&crate::jobs::spec_review::path(area))? {
-            None => unreviewed += 1,
-            Some(review) => {
-                for ambiguity in review.ambiguity.iter().filter(|a| !a.resolved) {
-                    gap(
-                        format!("spec-review/{}#{}", area.id, ambiguity.id),
-                        "open-ambiguity",
-                        ambiguity.title.clone(),
-                    );
-                }
-            }
-        }
-    }
+    let unreviewed = areas
+        .iter()
+        .filter(|a| !store.exists(&crate::jobs::spec_review::path(a)))
+        .count();
     if unreviewed > 0 {
         gap(
             "spec-review".into(),
