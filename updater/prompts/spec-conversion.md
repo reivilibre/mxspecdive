@@ -92,6 +92,9 @@ MSC is accepted: short markdown, a paragraph or two, without "this MSC"
 or "the proposal". Blocks are labelled with the MSC already. Don't repeat
 what the schema changes already show (a new property with its own
 description needs no block), and don't split one change over many blocks.
+Endpoints and events the MSC adds are already shown as part of it, so give
+them no blocks: write how they behave into their own `description`s in the
+schema instead. Blocks are only for things that exist without the MSC.
 
 If the MSC proposes no changes to the specification, leave `/work/spec`
 untouched, write no blocks, and say why in the notes.
