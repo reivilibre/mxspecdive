@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { headingId, headingSource, inlineHtml, plainText, renderMarkdown } from "./markdown.ts";
+import { headingId, headings, headingSource, inlineHtml, plainText, renderMarkdown } from "./markdown.ts";
 
 test("heading IDs follow Hugo's", () => {
   assert.equal(headingId("`m.room.member` & friends"), "mroommember--friends");
@@ -65,4 +65,12 @@ test("renders code spans in short text, escaping the rest", () => {
   assert.equal(inlineHtml("a <b> & `<c>`"), "a &lt;b&gt; &amp; <code>&lt;c&gt;</code>");
   assert.equal(inlineHtml("unpaired ` tick"), "unpaired ` tick");
   assert.equal(plainText("`relType` and `eventType`"), "relType and eventType");
+});
+
+test("lists headings outside code blocks", () => {
+  const text = "Intro.\n\n## Room `names` {#names}\n\n```\n## Not a heading\n```\n\n### Limits\n\n##### Too deep\n";
+  assert.deepEqual(headings(text), [
+    { depth: 2, title: "Room `names`", id: "names" },
+    { depth: 3, title: "Limits", id: "limits" },
+  ]);
 });
