@@ -43,6 +43,15 @@ const eventTypes =
 const included = code.kind === "include" ? s.documentAreas(code.document)[0] : undefined;
 const definition = code.kind === "definition" ? s.data.definition(code.path) : undefined;
 const definitionTitle = code.kind === "definition" ? (definition?.title ?? code.path.split("/").at(-1)!) : "";
+const sasEmoji =
+  code.kind === "other" && code.name === "sas-emojis"
+    ? (JSON.parse(s.data.specDocument("data-definitions/sas-emoji.json") ?? "[]") as {
+        number: number;
+        emoji: string;
+        unicode: string;
+        description: string;
+      }[])
+    : undefined;
 // Fragments are shown where they're included, as Hugo does.
 const fragment =
   code.kind === "include" && isFragment(code.document) ? s.data.specDocument(code.document) : undefined;
@@ -128,7 +137,36 @@ const fragment =
     ))
 }
 {
-  code.kind === "other" && (
+  sasEmoji !== undefined && (
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Number</th>
+            <th scope="col">Emoji</th>
+            <th scope="col">Unicode</th>
+            <th scope="col">Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sasEmoji.map((e) => (
+            <tr>
+              <td>{e.number}</td>
+              <td>{e.emoji}</td>
+              <td>
+                <code>{e.unicode}</code>
+              </td>
+              <td>{e.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+{
+  code.kind === "other" &&
+    sasEmoji === undefined && (
     <em class="lede">
       ({code.args["alt"] ?? `${code.name} not shown here`})
     </em>
