@@ -8,7 +8,7 @@ use crate::config::{Config, RepoRef};
 use crate::git::head_commit;
 use crate::jobs::FAILURES;
 use crate::jobs::divergence::{mentioned_mscs, support_path};
-use crate::model::{Conversion, Cursors, Failures, Gap, Gaps, PullState, Ticket};
+use crate::model::{Conversion, Cursors, Failures, Gap, Gaps, Progress, PullState, Ticket};
 use crate::msc;
 use crate::msc::CURSORS;
 use crate::overlay::conversion_path;
@@ -20,6 +20,7 @@ use crate::store::Store;
 pub const PATH: &str = "gaps.toml";
 
 pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &str) -> Result<()> {
+    let mut progress = Vec::new();
     let mut gaps = Vec::new();
     let mut gap = |subject: String, kind: &str, detail: String| {
         gaps.push(Gap {
@@ -163,7 +164,9 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
             tickets.push((rel, ticket));
         }
     }
-    for g in ticket_gaps(&crate::tickets::repositories(config), &cursors, &tickets) {
+    let tickets = ticket_gaps(&crate::tickets::repositories(config), &cursors, &tickets);
+    progress.extend(tickets.progress);
+    for g in tickets.gap {
         gap(g.subject, &g.kind, g.detail);
     }
 
@@ -195,7 +198,7 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
     store.write_toml(
         PATH,
         &Gaps {
-            progress: Vec::new(),
+            progress,
             gap: gaps,
         },
     )?;
@@ -205,14 +208,17 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
 
 /// Repositories whose tickets are still being fetched, and how many open
 /// tickets that mention something are yet to be correlated, by repository.
-fn ticket_gaps(repos: &[RepoRef], cursors: &Cursors, tickets: &[(String, Ticket)]) -> Vec<Gap> {
+fn ticket_gaps(repos: &[RepoRef], cursors: &Cursors, tickets: &[(String, Ticket)]) -> Gaps {
     let mut gaps = Vec::new();
+    let (mut fetched, mut correlated, mut candidates_total) = (0, 0, 0);
     for repo in repos {
         let key = repo.storage_key();
         let subject = format!("tickets/{key}");
         let cursor = cursors.repository.get(&key);
         // A listing that reached the end keeps its first page's ETag.
-        if cursor.is_none_or(|c| c.etag.is_none()) {
+        if cursor.is_some_and(|c| c.etag.is_some()) {
+            fetched += 1;
+        } else {
             let detail = match cursor.and_then(|c| c.issues_since.as_deref()) {
                 Some(since) => format!("fetched up to {} so far", since.get(..10).unwrap_or(since)),
                 None => "not fetched yet".to_owned(),
@@ -235,6 +241,8 @@ fn ticket_gaps(repos: &[RepoRef], cursors: &Cursors, tickets: &[(String, Ticket)
             .iter()
             .filter(|t| t.correlation.is_none())
             .count();
+        correlated += candidates.len() - waiting;
+        candidates_total += candidates.len();
         if waiting > 0 {
             gaps.push(Gap {
                 subject,
@@ -248,7 +256,22 @@ fn ticket_gaps(repos: &[RepoRef], cursors: &Cursors, tickets: &[(String, Ticket)
         }
     }
     gaps.sort();
-    gaps
+    Gaps {
+        progress: vec![
+            progress("ticket-fetch", None, fetched, repos.len()),
+            progress("ticket-correlation", None, correlated, candidates_total),
+        ],
+        gap: gaps,
+    }
+}
+
+fn progress(kind: &str, implementation: Option<&str>, done: usize, total: usize) -> Progress {
+    Progress {
+        kind: kind.to_owned(),
+        implementation: implementation.map(str::to_owned),
+        done: done.try_into().unwrap_or(u32::MAX),
+        total: total.try_into().unwrap_or(u32::MAX),
+    }
 }
 
 #[cfg(test)]
