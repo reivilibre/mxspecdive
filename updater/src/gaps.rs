@@ -11,6 +11,7 @@ use crate::msc;
 use crate::overlay::conversion_path;
 use crate::reanchor::{anchored_files, for_each_anchor};
 use crate::spec::Spec;
+use crate::stack;
 use crate::store::Store;
 
 pub const PATH: &str = "gaps.toml";
@@ -25,6 +26,8 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
         })
     };
 
+    let requires = stack::load(store)?;
+    let current = stack::current(store, &requires, spec_commit)?;
     for meta in msc::included(store)? {
         let subject = msc::dir(meta.number);
         if meta.text_hash.is_none() {
@@ -42,7 +45,37 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
                 "no spec conversion yet".into(),
             ),
             Some(conversion) => {
-                if conversion.base_commit != spec_commit {
+                let waiting: Vec<String> = stack::order(&requires, meta.number)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|r| !current.contains_key(r))
+                    .map(|r| format!("MSC{r}"))
+                    .collect();
+                if conversion.blocked {
+                    gap(
+                        subject.clone(),
+                        "conversion-blocked",
+                        format!(
+                            "builds on {}; waiting for {}",
+                            requires[&meta.number]
+                                .iter()
+                                .map(|r| format!("MSC{r}"))
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            if waiting.is_empty() {
+                                "the next run".to_owned()
+                            } else {
+                                waiting.join(", ")
+                            }
+                        ),
+                    );
+                } else if !waiting.is_empty() {
+                    gap(
+                        subject.clone(),
+                        "conversion-outdated",
+                        format!("waiting for {} to be converted", waiting.join(", ")),
+                    );
+                } else if conversion.base_commit != spec_commit {
                     gap(
                         subject.clone(),
                         "conversion-outdated",
