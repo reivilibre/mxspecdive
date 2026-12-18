@@ -445,7 +445,26 @@ pub fn plan(ctx: &Context) -> Result<Vec<Job>> {
             .then_with(|| b.heat.cmp(&a.heat))
             .then_with(|| b.updated_at.cmp(&a.updated_at))
     });
+    reserve(
+        &mut jobs,
+        Profile::TicketCorrelation,
+        ctx.config.budget.ticket_correlations,
+    );
     Ok(jobs)
+}
+
+/// Moves the first `share` jobs of `profile` to the front of the queue, so
+/// that a backlog low in the priority order still gets some of each run.
+fn reserve(jobs: &mut Vec<Job>, profile: Profile, share: u32) {
+    let mut taken = 0;
+    let (mut front, back): (Vec<Job>, Vec<Job>) =
+        std::mem::take(jobs).into_iter().partition(|job| {
+            let take = job.profile == profile && taken < share;
+            taken += u32::from(take);
+            take
+        });
+    front.extend(back);
+    *jobs = front;
 }
 
 fn run_job(ctx: &mut Context, job: &Job) -> Result<()> {

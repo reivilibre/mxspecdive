@@ -659,6 +659,7 @@ mod tests {
             max_failures: 1,
             max_spec_reviews: 1,
             max_spec_audits: 1,
+            ticket_correlations: 1,
         };
         let proxy = Proxy::start(
             "127.0.0.1:0".parse().unwrap(),
@@ -766,6 +767,7 @@ mod tests {
             max_failures: 1,
             max_spec_reviews: 1,
             max_spec_audits: 1,
+            ticket_correlations: 1,
         };
         let proxy = Proxy::start(
             "127.0.0.1:0".parse().unwrap(),

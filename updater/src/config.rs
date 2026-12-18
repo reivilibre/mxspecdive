@@ -188,6 +188,9 @@ pub struct Budget {
     /// Divergence audits of base spec areas per run. Deliberately small: the
     /// first pass over every implementation is meant to take months.
     pub max_spec_audits: u32,
+    /// Ticket correlations run first in each run, ahead of the priority
+    /// order: they are cheap, and would otherwise wait for every MSC job.
+    pub ticket_correlations: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
