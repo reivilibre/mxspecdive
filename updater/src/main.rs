@@ -153,7 +153,7 @@ fn main() -> Result<()> {
             let usage = proxy::Usage::default();
             let ctx = jobs::Context {
                 config: &config,
-                store: &mut store,
+                store: &store,
                 spec: &spec,
                 spec_commit: commit,
                 playpen: &playpen,

@@ -179,7 +179,7 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         read_only: true,
     }];
     let out = workspace.join("out/correlation.toml");
-    let store = &*ctx.store;
+    let store = ctx.store;
     let spec = ctx.spec;
     let links = ctx.run_agent(job, &workspace, &mounts, &prompt, || {
         let agent: AgentCorrelation = read_agent_toml(&out)?;

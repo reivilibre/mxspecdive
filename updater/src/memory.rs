@@ -21,7 +21,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 
-use crate::git::git_ok;
 use crate::playpen::{AGENT_STATE_DIR, WORKSPACE};
 use crate::store::Store;
 
@@ -117,9 +116,7 @@ pub fn collect(store: &Store, scope: &str, workspace: &Path) -> Result<bool> {
 
 /// Throws away uncommitted memory changes, e.g. after the job failed.
 pub fn discard(store: &Store, scope: &str) {
-    let rel = path(scope);
-    let _ = git_ok(store.root(), &["checkout", "HEAD", "--", &rel]);
-    let _ = git_ok(store.root(), &["clean", "-fdq", "--", &rel]);
+    store.discard(&path(scope));
 }
 
 /// Every regular file under `dir`, by relative path, sorted. Fails on

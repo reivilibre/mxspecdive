@@ -219,9 +219,10 @@ pub fn msc_tier(config: &Config, meta: &MscMeta) -> u8 {
     }
 }
 
+#[derive(Clone)]
 pub struct Context<'a> {
     pub config: &'a Config,
-    pub store: &'a mut Store,
+    pub store: &'a Store,
     pub spec: &'a Spec,
     pub spec_commit: String,
     pub playpen: &'a Playpen,
