@@ -610,6 +610,13 @@
           "description": "The agent needs MSCs in `requires` that weren't applied yet, so\n`conversion.patch` (if any) is left over from an earlier conversion.",
           "type": "boolean"
         },
+        "event_kind": {
+          "description": "The kind of each event the MSC adds.",
+          "items": {
+            "$ref": "#/$defs/EventKindEntry"
+          },
+          "type": "array"
+        },
         "notes": {
           "default": [],
           "description": "Notes from the conversion about what didn't fit the spec's format.",
@@ -942,6 +949,35 @@
       },
       "required": [
         "event"
+      ],
+      "type": "object"
+    },
+    "EventKind": {
+      "description": "What kind of event an event type is.",
+      "enum": [
+        "state",
+        "message",
+        "ephemeral",
+        "to-device",
+        "account-data",
+        "other"
+      ],
+      "type": "string"
+    },
+    "EventKindEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "description": "The event schema name, as in `spec/events.toml`.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EventKind"
+        }
+      },
+      "required": [
+        "event",
+        "kind"
       ],
       "type": "object"
     },

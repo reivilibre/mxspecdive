@@ -214,6 +214,8 @@ export interface Conversion {
    * `conversion.patch` (if any) is left over from an earlier conversion.
    */
   blocked?: boolean;
+  /** The kind of each event the MSC adds. */
+  event_kind?: EventKindEntry[];
   /** Notes from the conversion about what didn't fit the spec's format. */
   notes?: string[];
   /** Hash of `conversion.patch`. */
@@ -340,6 +342,15 @@ export interface EventEntry {
 
 export interface EventIndex {
   event: EventEntry[];
+}
+
+/** What kind of event an event type is. */
+export type EventKind = "state" | "message" | "ephemeral" | "to-device" | "account-data" | "other";
+
+export interface EventKindEntry {
+  /** The event schema name, as in `spec/events.toml`. */
+  event: string;
+  kind: EventKind;
 }
 
 export interface Failure {

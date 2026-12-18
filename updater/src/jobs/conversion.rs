@@ -18,7 +18,9 @@ use super::{Context, Job, Profile, Subject, base_inputs, msc_tier, read_agent_to
 use crate::anchor::{Anchor, SchemaAnchor};
 use crate::git::{git, git_with_input};
 use crate::hashing::hash_str;
-use crate::model::{Conversion, EndpointAlias, MscBlock, MscMeta, UnstableName};
+use crate::model::{
+    Conversion, EndpointAlias, EventKind, EventKindEntry, MscBlock, MscMeta, UnstableName,
+};
 use crate::msc;
 use crate::overlay::{self, conversion_path, overlay_path, patch_path};
 use crate::spec::Spec;
@@ -46,6 +48,8 @@ struct AgentConversion {
     alias: Vec<EndpointAlias>,
     #[serde(default)]
     requires: Vec<u32>,
+    #[serde(default)]
+    event_kind: Vec<EventKindEntry>,
     #[serde(default)]
     unstable: Vec<AgentUnstable>,
     #[serde(default)]
@@ -79,9 +83,17 @@ struct AgentUnstable {
     unstable: String,
 }
 
+/// What the agent gave beyond the patch, checked.
+#[derive(Default)]
+struct Checked {
+    blocks: Vec<MscBlock>,
+    unstable: Vec<UnstableName>,
+    event_kinds: Vec<EventKindEntry>,
+}
+
 /// What a conversion came to.
 enum Outcome {
-    Converted(String, AgentConversion, Vec<MscBlock>, Vec<UnstableName>),
+    Converted(String, AgentConversion, Checked),
     /// Needs these MSCs' changes first.
     Blocked(Vec<u32>, AgentConversion),
 }
@@ -251,14 +263,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                 ));
             }
         }
-        let mut blocks = Vec::new();
-        let mut unstable = Vec::new();
+        let mut checked = Checked::default();
         match Spec::load(&spec_dir) {
             Err(e) => problems.push(format!("the spec no longer loads: {e:#}")),
             Ok(patched) => {
                 for (i, item) in agent.iter().flat_map(|a| a.block.iter().enumerate()) {
                     match block_anchor(ctx.spec, &patched, item) {
-                        Ok(anchor) => blocks.push(MscBlock {
+                        Ok(anchor) => checked.blocks.push(MscBlock {
                             anchor,
                             text: item.text.trim().to_owned(),
                         }),
@@ -267,11 +278,16 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                 }
                 for item in agent.iter().flat_map(|a| &a.unstable) {
                     match unstable_name(stacked, &patched, item) {
-                        Ok(name) => unstable.push(name),
+                        Ok(name) => checked.unstable.push(name),
                         Err(problem) => {
                             problems.push(format!("unstable name {:?}: {problem}", item.unstable))
                         }
                     }
+                }
+                let given = agent.as_ref().map_or(&[][..], |a| &a.event_kind[..]);
+                match event_kinds(stacked, &patched, given) {
+                    Ok(kinds) => checked.event_kinds = kinds,
+                    Err(found) => problems.extend(found),
                 }
             }
         }
@@ -289,13 +305,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             }
         }
         match (problems.is_empty(), agent) {
-            (true, Some(agent)) => Ok(Outcome::Converted(patch, agent, blocks, unstable)),
+            (true, Some(agent)) => Ok(Outcome::Converted(patch, agent, checked)),
             _ => Err(problems),
         }
     })?;
     let direct = requires.get(&number).cloned().unwrap_or_default();
-    let (patch, agent, block, mut unstable) = match outcome {
-        Outcome::Converted(patch, agent, blocks, unstable) => (patch, agent, blocks, unstable),
+    let (patch, agent, checked) = match outcome {
+        Outcome::Converted(patch, agent, checked) => (patch, agent, checked),
         Outcome::Blocked(needed, agent) => return block(ctx, job, direct, needed, agent),
     };
 
@@ -309,11 +325,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         blocked: false,
         alias: aliases(number, &overlay.change, agent.alias),
         unstable: {
+            let mut unstable = checked.unstable;
             unstable.sort();
             unstable.dedup();
             unstable
         },
-        block,
+        event_kind: checked.event_kinds,
+        block: checked.blocks,
         notes: agent.notes,
     };
     ctx.store.write_text(&patch_path(number), &patch)?;
@@ -390,6 +408,7 @@ fn block(
         blocked: true,
         alias: Vec::new(),
         unstable: Vec::new(),
+        event_kind: Vec::new(),
         block: Vec::new(),
         notes: agent.notes,
     };
@@ -547,6 +566,90 @@ fn unstable_name(
         },
         unstable: unstable.to_owned(),
     })
+}
+
+/// Whether `schema` is, or inlines, a schema titled `title`.
+fn inlines(schema: &Value, title: &str) -> bool {
+    schema.get("title").and_then(Value::as_str) == Some(title)
+        || schema
+            .get("allOf")
+            .and_then(Value::as_array)
+            .is_some_and(|all| all.iter().any(|s| inlines(s, title)))
+}
+
+/// As in `conversion.toml`: `account-data`.
+fn kind_name(kind: EventKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// Checks there's one kind for every event the MSC adds (in `patched` but
+/// not `base`), agreeing with the room event schema it inlines, if any.
+fn event_kinds(
+    base: &Spec,
+    patched: &Spec,
+    given: &[EventKindEntry],
+) -> Result<Vec<EventKindEntry>, Vec<String>> {
+    let mut problems = Vec::new();
+    let added: Vec<&str> = patched
+        .events
+        .keys()
+        .filter(|name| !base.events.contains_key(*name))
+        .map(String::as_str)
+        .collect();
+    for entry in given {
+        if !added.contains(&entry.event.as_str()) {
+            problems.push(format!(
+                "[[event_kind]] {}: only give kinds for the events the MSC adds",
+                entry.event
+            ));
+        } else if given.iter().filter(|e| e.event == entry.event).count() > 1 {
+            problems.push(format!("[[event_kind]] {} is given twice", entry.event));
+        }
+    }
+    for name in &added {
+        let schema = &patched.events[*name].resolved;
+        let expected = if inlines(schema, "StateEvent") {
+            Some(EventKind::State)
+        } else if inlines(schema, "RoomEvent") {
+            Some(EventKind::Message)
+        } else {
+            None
+        };
+        match given.iter().find(|e| e.event == *name) {
+            None => problems.push(format!("give the kind of {name} in [[event_kind]]")),
+            Some(entry) => match expected {
+                Some(kind) if kind != entry.kind => problems.push(format!(
+                    "{name} inlines the {} event schema, so its kind is {kind:?}",
+                    if kind == EventKind::State {
+                        "state"
+                    } else {
+                        "room"
+                    },
+                )),
+                None if matches!(entry.kind, EventKind::State | EventKind::Message) => problems
+                    .push(format!(
+                        "{name} is a {} event, so it must inline the {} event schema",
+                        kind_name(entry.kind),
+                        if entry.kind == EventKind::State {
+                            "state"
+                        } else {
+                            "room"
+                        },
+                    )),
+                _ => {}
+            },
+        }
+    }
+    if problems.is_empty() {
+        let mut kinds = given.to_vec();
+        kinds.sort();
+        Ok(kinds)
+    } else {
+        Err(problems)
+    }
 }
 
 /// The agent's aliases, plus the conventional unstable path for every new
@@ -765,7 +868,10 @@ mod tests {
         let kinds = event_kinds(
             &base,
             &patched,
-            &[kind("m.b", EventKind::AccountData), kind("m.s", EventKind::State)],
+            &[
+                kind("m.b", EventKind::AccountData),
+                kind("m.s", EventKind::State),
+            ],
         )
         .unwrap();
         assert_eq!(kinds.len(), 2);
@@ -789,7 +895,10 @@ mod tests {
             event_kinds(
                 &base,
                 &patched,
-                &[kind("m.b", EventKind::Other), kind("m.s", EventKind::Message)]
+                &[
+                    kind("m.b", EventKind::Other),
+                    kind("m.s", EventKind::Message)
+                ]
             )
             .is_err()
         );

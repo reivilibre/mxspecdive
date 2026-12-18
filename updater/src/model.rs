@@ -279,6 +279,9 @@ pub struct Conversion {
     /// Unstable names for the events and fields the MSC adds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unstable: Vec<UnstableName>,
+    /// The kind of each event the MSC adds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub event_kind: Vec<EventKindEntry>,
     /// What the MSC changes, in words, at the places it changes them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub block: Vec<MscBlock>,
@@ -297,6 +300,28 @@ pub struct MscBlock {
     pub anchor: Anchor,
     /// Markdown.
     pub text: String,
+}
+
+/// What kind of event an event type is.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum EventKind {
+    State,
+    Message,
+    Ephemeral,
+    ToDevice,
+    AccountData,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EventKindEntry {
+    /// The event schema name, as in `spec/events.toml`.
+    pub event: String,
+    pub kind: EventKind,
 }
 
 /// The name implementations use for an event type or field an MSC adds,
