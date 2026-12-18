@@ -129,3 +129,13 @@ export function includes(text: string): string[] {
   });
   return out;
 }
+
+/** The one shortcode `text` is, if it is one. */
+export function parseShortcode(text: string): Shortcode | undefined {
+  let out: Shortcode | undefined;
+  shortcodes(text, (code) => {
+    out ??= code;
+    return "";
+  });
+  return out;
+}

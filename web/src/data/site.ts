@@ -4,8 +4,8 @@
 // points at them.
 
 import { EVENT_KINDS, eventKind, type EventKind } from "../lib/eventkinds.ts";
-import { includes, stripFrontMatter } from "../lib/hugo.ts";
-import { headingSource } from "../lib/markdown.ts";
+import { includes, parseShortcode, stripFrontMatter } from "../lib/hugo.ts";
+import { headingId, headingSource } from "../lib/markdown.ts";
 import { documentTree, type DocumentNode } from "../lib/spectree.ts";
 import { routeTable, type Routable } from "../lib/routes.ts";
 import { data, type Data, type Msc } from "./load.ts";
@@ -592,6 +592,21 @@ function build(d: Data): Site {
       }
     }
   }
+  // Schemas included in prose have Hugo's anchors: `definition-clientevent`.
+  const definitionRoutes = new Map<string, string>();
+  for (const [document, areas] of areasByDocument) {
+    const text = d.specDocument(document) ?? "";
+    for (const match of text.matchAll(/\{\{%\s*(definition|event-fields)\s([^%]*)%\}\}/g)) {
+      const code = parseShortcode(match[0]);
+      const title = code?.kind === "definition" ? d.definition(code.path)?.title : undefined;
+      const start = Buffer.byteLength(text.slice(0, match.index));
+      const area = areas.find((a) => a.start <= start && start < a.end);
+      if (title !== undefined && area !== undefined) {
+        const id = `definition-${headingId(title)}`;
+        definitionRoutes.set(id, `${areaRoute(area)}#${id}`);
+      }
+    }
+  }
   const eventAnchors = new Map<string, string>();
   for (const eventType of eventPages.keys()) {
     eventAnchors.set(eventType.replace(/[^a-z0-9_-]/gi, "").toLowerCase(), `/event/${eventType}/`);
@@ -620,6 +635,7 @@ function build(d: Data): Site {
       const target =
         anchorRoutes.get(fragment) ??
         endpointPartRoute(fragment) ??
+        definitionRoutes.get(fragment) ??
         eventAnchors.get(fragment) ??
         headingRoutes.get(`${key}#${fragment}`);
       if (target !== undefined) {
