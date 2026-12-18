@@ -294,5 +294,34 @@ mod tests {
             rebase(root, &Stack::default(), &patch, &commit).unwrap(),
             patch
         );
+
+        // A patch on top of it holds, and overlays, only its own changes.
+        let stack = Stack {
+            hash: Some("a".into()),
+            patches: vec![patch],
+        };
+        let checkout = Checkout::new(root, &commit).unwrap();
+        checkout.stack(&stack).unwrap();
+        let file = checkout.path.join("data/api/client-server/joining.yaml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(
+            &file,
+            text.replacen("maxLength: 512\n", "maxLength: 1024\n", 1),
+        )
+        .unwrap();
+        let on_top = checkout.diff().unwrap();
+        assert!(on_top.contains("-                  maxLength: 512"));
+
+        let overlay = compute(root, &base, &commit, 9998, &stack, &on_top).unwrap();
+        assert_eq!(overlay.requires_hash.as_deref(), Some("a"));
+        assert!(
+            matches!(&overlay.change[..], [diff::Change::SchemaChanged { anchor, old_json, new_json }]
+                if anchor.pointer.ends_with("/properties/reason/maxLength")
+                    && old_json == "512"
+                    && new_json == "1024"),
+            "{:#?}",
+            overlay.change
+        );
+        assert_eq!(rebase(root, &stack, &on_top, &commit).unwrap(), on_top);
     }
 }
