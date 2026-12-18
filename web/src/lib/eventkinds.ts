@@ -1,7 +1,7 @@
 // Kinds of event. Room events (state and message events, sent between
 // servers as PDUs) are told apart by the base schema they inline. Every other
 // event only inlines the plain `Event` schema, so those are classified by
-// event type.
+// event type. Schemas that inline none of these aren't events at all.
 
 import type { JsonSchema } from "../data/openapi.ts";
 
@@ -49,6 +49,9 @@ export function eventKind(eventType: string, schema: JsonSchema): EventKind {
   }
   if (inlines(schema, "RoomEvent")) {
     return "message";
+  }
+  if (!inlines(schema, "Event")) {
+    return "other";
   }
   if (EPHEMERAL.has(eventType)) {
     return "ephemeral";
