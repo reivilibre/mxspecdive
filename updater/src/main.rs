@@ -21,6 +21,7 @@ mod reanchor;
 mod schema;
 mod sources;
 mod spec;
+mod stack;
 mod store;
 mod tickets;
 
