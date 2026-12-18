@@ -131,6 +131,7 @@ const STATUS_TEXT: Record<string, string> = {
         <h3>
           Request body <span class="lede">({type})</span>
         </h3>
+        {media.schema?.description && <Prose markdown={media.schema.description} rewriteHref={rewriteHref} />}
         {media.schema && (
           <SchemaTable
             schema={media.schema}
@@ -165,6 +166,9 @@ const STATUS_TEXT: Record<string, string> = {
               const example = media.example ?? Object.values(media.examples ?? {})[0]?.value;
               return (
                 <>
+                  {media.schema?.description && media.schema.description !== response.description && (
+                    <Prose markdown={media.schema.description} rewriteHref={rewriteHref} />
+                  )}
                   {media.schema && (
                     <SchemaTable
                       schema={media.schema}
