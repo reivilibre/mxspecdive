@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { headingId, renderMarkdown } from "./markdown.ts";
+import { headingId, headingSource, renderMarkdown } from "./markdown.ts";
 
 test("heading IDs follow Hugo's", () => {
   assert.equal(headingId("`m.room.member` & friends"), "mroommember--friends");
   assert.equal(headingId("Room Versions 1.2"), "room-versions-12");
+});
+
+test("heading titles and IDs from Markdown source", () => {
+  assert.deepEqual(headingSource('Login {id="legacy-login"}'), { title: "Login", id: "legacy-login" });
+  assert.deepEqual(headingSource("Homeserver -&gt; AS "), {
+    title: "Homeserver -> AS",
+    id: "homeserver---as",
+  });
+  assert.deepEqual(headingSource("Sets {1, 2}"), { title: "Sets {1, 2}", id: "sets-1-2" });
 });
 
 test("renders headings with explicit and automatic IDs", async () => {

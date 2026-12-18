@@ -3,6 +3,7 @@
 // with every annotation (ambiguities, divergences, tickets, threads) that
 // points at them.
 
+import { headingSource } from "../lib/markdown.ts";
 import { routeTable, type Routable } from "../lib/routes.ts";
 import { data, type Data, type Msc } from "./load.ts";
 import type { JsonSchema, OpenApiOperation } from "./openapi.ts";
@@ -155,12 +156,7 @@ function headingOffsets(text: string): { id: string; start: number }[] {
     } else if (!fenced) {
       const match = /^#{1,6} +(.*)$/.exec(trimmed);
       if (match !== null) {
-        const explicit = /\{#([^}]+)\}\s*$/.exec(match[1]!);
-        const id =
-          explicit?.[1]?.trim() ??
-          [...match[1]!.trim()]
-            .map((c) => (/[\p{L}\p{N}_-]/u.test(c) ? c.toLowerCase() : /\s/.test(c) ? "-" : ""))
-            .join("");
+        const { id } = headingSource(match[1]!);
         out.push({ id, start: Buffer.byteLength(text.slice(0, offset)) });
       }
     }

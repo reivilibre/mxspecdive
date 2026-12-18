@@ -27,6 +27,56 @@ export function headingId(title: string): string {
   return id;
 }
 
+/**
+ * Splits a heading's trailing attribute block (`{#id}`, `{id="id" .class}`)
+ * off its text, as the updater's `heading_parts`: the text before the block
+ * and the ID it gives, if any; `undefined` if there is no block.
+ */
+function headingAttributes(text: string): { before: string; id: string | undefined } | undefined {
+  const match = /\{([^{}]*)\}\s*$/.exec(text);
+  if (match === null) {
+    return undefined;
+  }
+  let id: string | undefined;
+  for (const attribute of match[1]!.split(/\s+/).filter((a) => a !== "")) {
+    if (attribute.startsWith("#")) {
+      id = attribute.slice(1);
+    } else if (attribute.startsWith("id=")) {
+      id = attribute.slice(3).replace(/^"|"$/g, "");
+    } else if (!attribute.startsWith(".") && !attribute.includes("=")) {
+      return undefined;
+    }
+  }
+  return { before: text.slice(0, match.index).trimEnd(), id };
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+};
+
+/** Replaces HTML character references, as the updater's `decode_entities`. */
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-z]+);/g, (whole, name: string) => {
+    if (name.startsWith("#")) {
+      const code = /^#[xX]/.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return NAMED_ENTITIES[name] ?? whole;
+  });
+}
+
+/** The title and ID of a heading, from its Markdown source (without `#`s). */
+export function headingSource(source: string): { title: string; id: string } {
+  const attributes = headingAttributes(source.trim());
+  const title = decodeEntities(attributes?.before ?? source.trim());
+  return { title, id: attributes?.id ?? headingId(title) };
+}
+
 function textOf(node: Element): string {
   let out = "";
   for (const child of node.children) {
@@ -52,20 +102,17 @@ export interface RenderOptions {
   rewriteHref?: (href: string) => string;
 }
 
-/** Sets heading IDs (`{#id}` or automatic) and rewrites links. */
+/** Sets heading IDs (from attributes, or automatic) and rewrites links. */
 function rehypeSite(options: RenderOptions) {
   return (tree: Root) => {
     walk(tree, (element) => {
       if (/^h[1-6]$/.test(element.tagName)) {
         const last = element.children.at(-1);
-        const explicit =
-          last?.type === "text" ? /\s*\{#([^}]+)\}\s*$/.exec((last as Text).value) : null;
-        if (explicit !== null && last?.type === "text") {
-          last.value = last.value.slice(0, explicit.index);
-          element.properties["id"] = explicit[1]!.trim();
-        } else {
-          element.properties["id"] = headingId(textOf(element).trim());
+        const attributes = last?.type === "text" ? headingAttributes((last as Text).value) : undefined;
+        if (attributes !== undefined && last?.type === "text") {
+          last.value = attributes.before;
         }
+        element.properties["id"] = attributes?.id ?? headingId(textOf(element).trim());
       }
       const href = element.properties["href"];
       if (element.tagName === "a" && typeof href === "string" && options.rewriteHref) {

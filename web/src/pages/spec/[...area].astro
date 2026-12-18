@@ -10,6 +10,7 @@ import type { AreaEntry } from "../../data/schema.ts";
 import { documentKey, numbered, site } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
 import { stripFrontMatter } from "../../lib/hugo.ts";
+import { headingSource } from "../../lib/markdown.ts";
 
 export const getStaticPaths = (() => {
   const s = site();
@@ -37,7 +38,7 @@ if (area.start === 0) {
   // The page's title is the area's heading (or, for an introduction, its
   // first heading).
   const match = /^\s*#{1,6} +([^\n]*)\n?/.exec(text);
-  if (match !== null && (area.heading !== undefined || match[1]!.replace(/\s*\{#[^}]*\}\s*$/, "") === area.title)) {
+  if (match !== null && (area.heading !== undefined || headingSource(match[1]!).title === area.title)) {
     offset += Buffer.byteLength(match[0]);
     text = text.slice(match[0].length);
   }
