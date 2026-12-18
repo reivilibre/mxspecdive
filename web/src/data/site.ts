@@ -590,6 +590,17 @@ function build(d: Data): Site {
     eventAnchors.set(eventType.replace(/[^a-z0-9_-]/gi, "").toLowerCase(), `/event/${eventType}/`);
   }
 
+  // Hugo's anchors for an endpoint's schemas start with the endpoint's:
+  // `post_matrixclientv3useruseridfilter_request_roomfilter`.
+  const endpointPartRoute = (fragment: string): string | undefined => {
+    for (let end = fragment.lastIndexOf("_"); end > 0; end = fragment.lastIndexOf("_", end - 1)) {
+      const route = anchorRoutes.get(fragment.slice(0, end));
+      if (route !== undefined) {
+        return route;
+      }
+    }
+    return undefined;
+  };
   const specHref = (href: string, document: string): string => {
     if (/^[a-z]+:/i.test(href)) {
       return href;
@@ -601,6 +612,7 @@ function build(d: Data): Site {
     if (fragment !== "") {
       const target =
         anchorRoutes.get(fragment) ??
+        endpointPartRoute(fragment) ??
         eventAnchors.get(fragment) ??
         headingRoutes.get(`${key}#${fragment}`);
       if (target !== undefined) {
