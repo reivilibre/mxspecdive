@@ -8,7 +8,7 @@ use anyhow::Result;
 
 use crate::anchor::{self, Anchor, TextAnchor};
 use crate::config::Config;
-use crate::model::{Ambiguities, Divergence, Ticket};
+use crate::model::{Ambiguities, Conversion, Divergence, Ticket};
 use crate::spec::diff::SPEC_DOCUMENT_PREFIX;
 use crate::store::Store;
 
@@ -58,9 +58,11 @@ fn reattach(documents: &mut Documents, anchor: &mut TextAnchor) -> bool {
 pub fn anchored_files(store: &Store) -> Result<Vec<String>> {
     let mut files = Vec::new();
     for name in store.list_dir("msc")? {
-        let rel = format!("msc/{name}/ambiguities.toml");
-        if store.exists(&rel) {
-            files.push(rel);
+        for file in ["ambiguities.toml", "conversion.toml"] {
+            let rel = format!("msc/{name}/{file}");
+            if store.exists(&rel) {
+                files.push(rel);
+            }
         }
     }
     collect_named(store, "spec-review", "ambiguities.toml", &mut files)?;
@@ -112,6 +114,18 @@ pub fn for_each_anchor(
         };
         for ambiguity in &mut file.ambiguity {
             if let Some(Anchor::Text(anchor)) = &mut ambiguity.anchor {
+                changed |= f(anchor);
+            }
+        }
+        if changed {
+            store.write_toml(rel, &file)?;
+        }
+    } else if rel.ends_with("/conversion.toml") {
+        let Some(mut file) = store.read_toml::<Conversion>(rel)? else {
+            return Ok(false);
+        };
+        for block in &mut file.block {
+            if let Anchor::Text(anchor) = &mut block.anchor {
                 changed |= f(anchor);
             }
         }
