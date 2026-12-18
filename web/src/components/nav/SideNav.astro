@@ -2,6 +2,7 @@
 // The sidebar: what's in the part of the site the current page is in.
 import { apiSectionLabel, documentKey, eventKindGroups, pageHref, sidebarPart, site } from "../../data/site.ts";
 import Inline from "../Inline.astro";
+import MscPills from "./MscPills.astro";
 import SpecTree from "./SpecTree.astro";
 
 const s = site();
@@ -22,6 +23,11 @@ const endpoints = [...s.endpointPages.values()]
   .sort((a, b) => a.short.localeCompare(b.short));
 
 const eventGroups = part === "event" ? eventKindGroups() : [];
+/** The MSCs proposing something or proposing changes, for pills. */
+const proposers = (views: { addedBy: number | undefined; changes: { msc: number }[] }[]) =>
+  [...new Set(views.flatMap((v) => [...(v.addedBy === undefined ? [] : [v.addedBy]), ...v.changes.map((c) => c.msc)]))].sort(
+    (a, b) => a - b,
+  );
 const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
 ---
 
@@ -59,7 +65,10 @@ const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
                             <span class="method" data-method={o.method}>
                               {o.method}
                             </span>
-                            <code set:html={short.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+                            <span>
+                              <code set:html={short.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+                              <MscPills numbers={proposers([o])} />
+                            </span>
                           </a>
                         </li>
                       )),
@@ -80,10 +89,11 @@ const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
             {eventGroups.map(({ title, pages }) => (
               <>
                 <li class="group">{title}</li>
-                {pages.map(({ eventType: t }) => (
+                {pages.map(({ eventType: t, variants }) => (
                   <li>
                     <a href={`/event/${t}/`} aria-current={path === `/event/${t}/` ? "page" : undefined}>
                       <code>{t}</code>
+                      <MscPills numbers={proposers(variants)} />
                     </a>
                   </li>
                 ))}

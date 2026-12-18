@@ -1,0 +1,18 @@
+---
+// MSC pills for inside a sidebar link, so not links themselves.
+interface Props {
+  numbers: number[];
+}
+
+const { numbers } = Astro.props;
+---
+
+{
+  numbers.length > 0 && (
+    <span class="pills">
+      {numbers.map((n) => (
+        <span class="pill msc">MSC{n}</span>
+      ))}
+    </span>
+  )
+}

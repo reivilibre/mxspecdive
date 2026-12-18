@@ -298,6 +298,11 @@ main {
     min-width: 0;
     font-size: 0.9em;
   }
+  a > .pills,
+  a > span > .pills {
+    display: flex;
+    margin-block: 0.15rem 0.1rem;
+  }
 }
 
 .sidenav-title,
