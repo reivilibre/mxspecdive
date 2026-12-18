@@ -748,6 +748,61 @@ mod tests {
         assert!(unstable_name(&base, &patched, &unstable("m.c", "")).is_err());
     }
 
+    fn kind(event: &str, kind: EventKind) -> EventKindEntry {
+        EventKindEntry {
+            event: event.to_owned(),
+            kind,
+        }
+    }
+
+    #[test]
+    fn needs_a_kind_for_every_new_event() {
+        let (base, mut patched) = specs();
+        patched.events.extend([event(
+            "m.s",
+            json!({"allOf": [{"title": "StateEvent", "allOf": [{"title": "RoomEvent"}]}]}),
+        )]);
+        let kinds = event_kinds(
+            &base,
+            &patched,
+            &[kind("m.b", EventKind::AccountData), kind("m.s", EventKind::State)],
+        )
+        .unwrap();
+        assert_eq!(kinds.len(), 2);
+        // m.s is missing.
+        assert!(event_kinds(&base, &patched, &[kind("m.b", EventKind::ToDevice)]).is_err());
+        // m.a isn't new.
+        assert!(
+            event_kinds(
+                &base,
+                &patched,
+                &[
+                    kind("m.a", EventKind::Other),
+                    kind("m.b", EventKind::Other),
+                    kind("m.s", EventKind::State)
+                ]
+            )
+            .is_err()
+        );
+        // m.s inlines the state event schema; m.b doesn't.
+        assert!(
+            event_kinds(
+                &base,
+                &patched,
+                &[kind("m.b", EventKind::Other), kind("m.s", EventKind::Message)]
+            )
+            .is_err()
+        );
+        assert!(
+            event_kinds(
+                &base,
+                &patched,
+                &[kind("m.b", EventKind::State), kind("m.s", EventKind::State)]
+            )
+            .is_err()
+        );
+    }
+
     #[test]
     fn lists_mscs() {
         assert_eq!(mscs(&[]), "");

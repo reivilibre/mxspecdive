@@ -45,6 +45,13 @@ method = "POST"
 stable_path = "/_matrix/client/v1/example/{roomId}"
 unstable_path = "/_matrix/client/unstable/org.matrix.msc{{number}}/example/{roomId}"
 
+# One per new event, giving its kind: "state", "message", "ephemeral",
+# "to-device", "account-data" or "other". State and message events must
+# inline the state or room event schema.
+[[event_kind]]
+event = "m.example"
+kind = "account-data"
+
 # The unstable names implementations use meanwhile for the event types and
 # fields the MSC adds, if it gives any. An event type has pointer "";
 # a field is a JSON Pointer into the resolved event schema (or, with `api`
