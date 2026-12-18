@@ -127,6 +127,45 @@ function textOf(node: Element): string {
 
 const BOX_KINDS = new Map(Object.entries(BOX_LABELS).map(([kind, label]) => [label, kind]));
 
+/** GitHub's alerts (`> [!NOTE]`), as the box they look like. */
+const ALERTS: Record<string, string> = {
+  note: "note",
+  tip: "note",
+  important: "note",
+  warning: "warning",
+  caution: "warning",
+};
+
+/** Turns a GitHub alert into a box's label, as the spec's boxes have. */
+function alertToBox(blockquote: Element): void {
+  const first = blockquote.children.find((c) => c.type === "element");
+  const text = first?.type === "element" && first.tagName === "p" ? first.children[0] : undefined;
+  const match = text?.type === "text" ? /^\[!(\w+)\][ \t]*\n?/.exec(text.value) : null;
+  const name = match?.[1]!.toLowerCase();
+  if (match === null || name === undefined || !(name in ALERTS) || text?.type !== "text") {
+    return;
+  }
+  text.value = text.value.slice(match[0].length);
+  const label: Element = {
+    type: "element",
+    tagName: "p",
+    properties: {},
+    children: [
+      {
+        type: "element",
+        tagName: "strong",
+        properties: {},
+        children: [{ type: "text", value: BOX_LABELS[name] ?? name[0]!.toUpperCase() + name.slice(1) }],
+      },
+    ],
+  };
+  const at = blockquote.children.indexOf(first!);
+  blockquote.children.splice(at, 0, label, { type: "text", value: "\n" });
+  if (text.value === "" && (first as Element).children.length === 1) {
+    blockquote.children.splice(at + 2, 1);
+  }
+}
+
 /** The kind of box a blockquote is, if it starts with a box's label. */
 function boxKind(blockquote: Element): string | undefined {
   const first = blockquote.children.find((c) => c.type === "element");
@@ -138,7 +177,8 @@ function boxKind(blockquote: Element): string | undefined {
   if (content.length !== 1 || strong?.type !== "element" || strong.tagName !== "strong") {
     return undefined;
   }
-  return BOX_KINDS.get(textOf(strong).trim());
+  const label = textOf(strong).trim();
+  return BOX_KINDS.get(label) ?? ALERTS[label.toLowerCase()];
 }
 
 function walk(node: Root | Element, visit: (element: Element) => void): void {
@@ -167,6 +207,7 @@ function rehypeSite(options: RenderOptions) {
         element.properties["id"] = attributes?.id ?? headingId(textOf(element).trim());
       }
       if (element.tagName === "blockquote") {
+        alertToBox(element);
         const kind = boxKind(element);
         if (kind !== undefined) {
           element.properties["className"] = ["box"];
