@@ -122,6 +122,11 @@ export interface Site {
 
 const SPEC_SITE = "https://spec.matrix.org/unstable";
 
+/** A link to a route's page: pages are directories, so links end in `/`. */
+export function pageHref(route: string): string {
+  return route.endsWith("/") ? route : `${route}/`;
+}
+
 /** `client-server-api/modules/receipts` for its markdown file. */
 export function documentKey(document: string): string {
   const key = document
@@ -183,7 +188,7 @@ function build(d: Data): Site {
   for (const area of d.areas) {
     push(areasByDocument, area.document, area);
   }
-  const areaRoute = (area: S.AreaEntry) => `/spec/${area.id.replace("#", "/")}`;
+  const areaRoute = (area: S.AreaEntry) => `/spec/${area.id.replace("#", "/")}/`;
   const areaAt = (document: string, offset: number) =>
     areasByDocument.get(document)?.find((a) => a.start <= offset && offset < a.end);
   const areasOfEndpoint = new Map<string, S.AreaEntry[]>();
@@ -320,9 +325,9 @@ function build(d: Data): Site {
       }
     }
     if (!operationRoutes.has(key)) {
-      operationRoutes.set(key, view.route);
+      operationRoutes.set(key, pageHref(view.route));
     }
-    anchorRoutes.set(endpointAnchor(view.method, view.path), view.route);
+    anchorRoutes.set(endpointAnchor(view.method, view.path), pageHref(view.route));
   };
   for (const entry of d.endpoints) {
     const key = `${entry.api}/${entry.operation_id}`;
@@ -496,7 +501,7 @@ function build(d: Data): Site {
   }
   const eventAnchors = new Map<string, string>();
   for (const eventType of eventPages.keys()) {
-    eventAnchors.set(eventType.replace(/[^a-z0-9_-]/gi, "").toLowerCase(), `/event/${eventType}`);
+    eventAnchors.set(eventType.replace(/[^a-z0-9_-]/gi, "").toLowerCase(), `/event/${eventType}/`);
   }
 
   const specHref = (href: string, document: string): string => {
@@ -551,7 +556,7 @@ function build(d: Data): Site {
     endpointHref: (api, operationId) => operationRoutes.get(`${api}/${operationId}`),
     eventHref: (event) => {
       const eventType = event.split("$")[0]!;
-      return eventPages.has(eventType) ? `/event/${eventType}` : undefined;
+      return eventPages.has(eventType) ? `/event/${eventType}/` : undefined;
     },
     specHref,
     mscHref,

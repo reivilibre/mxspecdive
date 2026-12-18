@@ -15,7 +15,7 @@ import { headingSource } from "../../lib/markdown.ts";
 export const getStaticPaths = (() => {
   const s = site();
   return s.data.areas.map((area) => ({
-    params: { area: s.areaRoute(area).replace(/^\/spec\//, "") },
+    params: { area: s.areaRoute(area).replace(/^\/spec\/|\/$/g, "") },
     props: { area },
   }));
 }) satisfies GetStaticPaths;
@@ -79,7 +79,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
         <ul class="plain">
           {endpoints.map(({ href, entry }) => (
             <li>
-              <a href={`${href}/`}>
+              <a href={href}>
                 <span class="method">{entry.method}</span> <code>{entry.path}</code>
               </a>
             </li>
