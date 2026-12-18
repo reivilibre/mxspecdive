@@ -28,7 +28,7 @@ function subjectLink(subject: string): { label: string; href: string | undefined
   if (msc !== null) {
     return { label: `MSC${msc[1]}`, href: `/msc/${msc[1]}/${msc[2] ? "support/" : ""}`, msc: true };
   }
-  const tickets = /^tickets\/github\/(.*)$/.exec(subject);
+  const tickets = /^tickets\/github\/([^/]+\/[^/]+)$/.exec(subject);
   if (tickets !== null) {
     return { label: tickets[1]!, href: `https://github.com/${tickets[1]}/issues`, msc: false };
   }
