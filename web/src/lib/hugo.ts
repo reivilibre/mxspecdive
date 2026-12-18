@@ -8,6 +8,8 @@ export type Shortcode =
   | { kind: "event"; event: string }
   | { kind: "event-group"; group: string }
   | { kind: "msgtypes" }
+  /** A schema under matrix-spec's `data/`, by path without the extension. */
+  | { kind: "definition"; path: string }
   /** Another document included here (a module or a room version fragment). */
   | { kind: "include"; document: string; title: string }
   | { kind: "other"; name: string; args: Record<string, string> };
@@ -76,6 +78,16 @@ function shortcode(name: string, args: Record<string, string>): Shortcode {
       break;
     case "msgtypes":
       return { kind: "msgtypes" };
+    case "definition":
+      if (args["path"] !== undefined) {
+        return { kind: "definition", path: args["path"] };
+      }
+      break;
+    case "event-fields":
+      if (args["event_type"] !== undefined) {
+        return { kind: "definition", path: `event-schemas/schema/core-event-schema/${args["event_type"]}` };
+      }
+      break;
     case "cs-module":
       if (args["filename"] !== undefined) {
         return {
