@@ -26,8 +26,9 @@ use crate::spec::diff::{Change, SPEC_DOCUMENT_PREFIX};
 use crate::spec::routes::unstable_alias;
 use crate::stack::{self, Stack};
 
-/// Where a conversion may make changes.
-const ALLOWED_PREFIXES: [&str; 2] = ["data/", "content/"];
+/// Where a conversion may make changes: the schemas, which the site shows
+/// as they would be. What the MSC changes in prose goes in its blocks.
+const ALLOWED_PREFIXES: [&str; 1] = ["data/"];
 
 /// matrix-spec's own checks, run in the playpen without network.
 const CHECKS: [&[&str]; 3] = [
@@ -245,7 +246,9 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         };
         for path in changed_paths(&spec_dir).unwrap_or_default() {
             if !ALLOWED_PREFIXES.iter().any(|p| path.starts_with(p)) {
-                problems.push(format!("{path} is outside data/ and content/; revert it"));
+                problems.push(format!(
+                    "{path} is outside data/; revert it, and say what the MSC changes there in a block"
+                ));
             }
         }
         let mut blocks = Vec::new();
