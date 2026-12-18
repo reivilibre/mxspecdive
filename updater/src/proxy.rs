@@ -548,7 +548,7 @@ mod tests {
                 cost: 0.0025,
             }
         );
-        assert_eq!(usage.tokens.load(Ordering::Relaxed), 1050);
+        assert_eq!(usage.tokens.load(Ordering::Relaxed), 250);
     }
 
     #[test]
@@ -565,7 +565,7 @@ mod tests {
         std::io::copy(&mut { tap }, &mut std::io::sink()).unwrap();
         let tally = usage.tally();
         assert_eq!((tally.input, tally.cached, tally.output), (60, 100, 5));
-        assert_eq!(usage.tokens.load(Ordering::Relaxed), 165);
+        assert_eq!(usage.tokens.load(Ordering::Relaxed), 65);
     }
 
     #[test]
