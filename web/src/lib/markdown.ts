@@ -12,6 +12,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
+import { BOX_LABELS } from "./hugo.ts";
 import { stripTokens } from "./tokens.ts";
 
 /** The ID goldmark gives a heading: as the updater's `heading_id`. */
@@ -106,6 +107,22 @@ function textOf(node: Element): string {
   return out;
 }
 
+const BOX_KINDS = new Map(Object.entries(BOX_LABELS).map(([kind, label]) => [label, kind]));
+
+/** The kind of box a blockquote is, if it starts with a box's label. */
+function boxKind(blockquote: Element): string | undefined {
+  const first = blockquote.children.find((c) => c.type === "element");
+  if (first?.type !== "element" || first.tagName !== "p") {
+    return undefined;
+  }
+  const content = first.children.filter((c) => !(c.type === "text" && c.value.trim() === ""));
+  const strong = content[0];
+  if (content.length !== 1 || strong?.type !== "element" || strong.tagName !== "strong") {
+    return undefined;
+  }
+  return BOX_KINDS.get(textOf(strong).trim());
+}
+
 function walk(node: Root | Element, visit: (element: Element) => void): void {
   for (const child of node.children) {
     if (child.type === "element") {
@@ -119,7 +136,7 @@ export interface RenderOptions {
   rewriteHref?: (href: string) => string;
 }
 
-/** Sets heading IDs (from attributes, or automatic) and rewrites links. */
+/** Sets heading IDs (from attributes, or automatic), marks boxes and rewrites links. */
 function rehypeSite(options: RenderOptions) {
   return (tree: Root) => {
     walk(tree, (element) => {
@@ -130,6 +147,13 @@ function rehypeSite(options: RenderOptions) {
           last.value = attributes.before;
         }
         element.properties["id"] = attributes?.id ?? headingId(textOf(element).trim());
+      }
+      if (element.tagName === "blockquote") {
+        const kind = boxKind(element);
+        if (kind !== undefined) {
+          element.properties["className"] = ["box"];
+          element.properties["dataBox"] = kind;
+        }
       }
       const href = element.properties["href"];
       if (element.tagName === "a" && typeof href === "string" && options.rewriteHref) {

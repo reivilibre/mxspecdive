@@ -473,6 +473,34 @@ blockquote {
   font-style: normal;
 }
 
+/* The spec's note, warning and rationale boxes. */
+blockquote.box {
+  --box: var(--advice);
+  margin-block: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 3px solid var(--box);
+  border-radius: 0 var(--radius-medium) var(--radius-medium) 0;
+  background: color-mix(in srgb, var(--box) 7%, transparent);
+  color: var(--foreground);
+
+  &[data-box="warning"] {
+    --box: var(--warning);
+  }
+  &[data-box="rationale"] {
+    --box: var(--muted-foreground);
+  }
+  > p:first-child {
+    margin-block-end: var(--space-1);
+    color: var(--box);
+    font-size: var(--text-8);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  > :last-child {
+    margin-block-end: 0;
+  }
+}
+
 /* Pills: MSCs, spec and room versions, states. */
 .pill {
   display: inline-flex;
