@@ -41,19 +41,62 @@ pub fn load(store: &Store) -> Result<Requires> {
 /// The MSCs `number` builds on, directly or not, each after the ones it
 /// builds on: the order their patches apply in.
 pub fn order(requires: &Requires, number: u32) -> Result<Vec<u32>> {
-    todo!()
+    fn visit(
+        requires: &Requires,
+        number: u32,
+        path: &mut Vec<u32>,
+        out: &mut Vec<u32>,
+    ) -> Result<()> {
+        for &r in requires.get(&number).into_iter().flatten() {
+            if path.contains(&r) {
+                bail!("MSC{r} ends up building on itself");
+            }
+            if out.contains(&r) {
+                continue;
+            }
+            path.push(r);
+            visit(requires, r, path, out)?;
+            path.pop();
+            out.push(r);
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    visit(requires, number, &mut vec![number], &mut out)?;
+    Ok(out)
 }
 
 /// Every MSC in `requires`, each after the ones it builds on. MSCs in a cycle
 /// come in no particular order.
 pub fn topological(requires: &Requires) -> Vec<u32> {
-    todo!()
+    fn visit(requires: &Requires, number: u32, seen: &mut BTreeSet<u32>, out: &mut Vec<u32>) {
+        if !seen.insert(number) {
+            return;
+        }
+        for &r in requires.get(&number).into_iter().flatten() {
+            visit(requires, r, seen, out);
+        }
+        out.push(number);
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for &number in requires.keys() {
+        visit(requires, number, &mut seen, &mut out);
+    }
+    out
 }
 
 /// What a stack of conversions (number and patch hash, in order) is recorded
 /// as: `None` for no stack at all.
 pub fn hash(stack: &[(u32, String)]) -> Option<String> {
-    todo!()
+    (!stack.is_empty()).then(|| {
+        hash_str(
+            &stack
+                .iter()
+                .map(|(number, patch_hash)| format!("{number} {patch_hash}\n"))
+                .collect::<String>(),
+        )
+    })
 }
 
 /// The conversions that are up to date with `base_commit` and with the
