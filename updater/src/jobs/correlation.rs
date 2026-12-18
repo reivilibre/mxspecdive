@@ -491,4 +491,26 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn keeps_entries_given_once_and_without_problems() {
+        let expected = [
+            "github/a/b/1".to_owned(),
+            "github/a/b/2".to_owned(),
+            "github/a/b/3".to_owned(),
+            "github/a/b/4".to_owned(),
+        ];
+        let given = [
+            "github/a/b/1",
+            "github/a/b/2",
+            "github/a/b/2",
+            "github/a/b/3",
+            "github/a/b/5",
+        ];
+        let faulty = BTreeSet::from(["github/a/b/3"]);
+        assert_eq!(
+            keepable(&expected, &given, &faulty),
+            BTreeSet::from(["github/a/b/1".to_owned()])
+        );
+    }
 }
