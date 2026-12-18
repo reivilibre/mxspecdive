@@ -64,3 +64,37 @@ export function eventKind(eventType: string, schema: JsonSchema): EventKind {
   }
   return "other";
 }
+
+/** Every kind, in the order to list them. */
+export const EVENT_KINDS: { kind: EventKind; title: string; summary: string }[] = [
+  {
+    kind: "state",
+    title: "State events",
+    summary: "Room events with a state key, making up the room's state. Sent between servers as PDUs.",
+  },
+  {
+    kind: "message",
+    title: "Message events",
+    summary: "Room events without a state key. Sent between servers as PDUs.",
+  },
+  {
+    kind: "ephemeral",
+    title: "Ephemeral events",
+    summary: "Not kept in the room's history. Sent between servers as EDUs.",
+  },
+  {
+    kind: "to-device",
+    title: "To-device events",
+    summary: "Sent to specific devices rather than rooms. Sent between servers inside `m.direct_to_device` EDUs.",
+  },
+  {
+    kind: "account-data",
+    title: "Account data",
+    summary: "Stored by a user's homeserver for their clients. Never sent between servers.",
+  },
+  {
+    kind: "other",
+    title: "Other events",
+    summary: "Not sorted into a kind. Some of these are parts of events rather than events.",
+  },
+];

@@ -3,6 +3,7 @@
 // with every annotation (ambiguities, divergences, tickets, threads) that
 // points at them.
 
+import { EVENT_KINDS, eventKind, type EventKind } from "../lib/eventkinds.ts";
 import { stripFrontMatter } from "../lib/hugo.ts";
 import { headingSource } from "../lib/markdown.ts";
 import { documentTree, type DocumentNode } from "../lib/spectree.ts";
@@ -152,6 +153,18 @@ const API_SECTIONS: Record<string, string> = {
 /** What an API section (`client`, `federation`) is called. */
 export function apiSectionLabel(section: string): string {
   return API_SECTIONS[section] ?? section;
+}
+
+/** Event pages by kind, in order, leaving out kinds without any. */
+export function eventKindGroups(): ((typeof EVENT_KINDS)[number] & { pages: EventPage[] })[] {
+  const byKind = new Map<EventKind, EventPage[]>();
+  for (const page of [...site().eventPages.values()].sort((a, b) => a.eventType.localeCompare(b.eventType))) {
+    const kind = eventKind(page.eventType, page.variants[0]!.schema);
+    const list = byKind.get(kind) ?? [];
+    list.push(page);
+    byKind.set(kind, list);
+  }
+  return EVENT_KINDS.filter(({ kind }) => byKind.has(kind)).map((k) => ({ ...k, pages: byKind.get(k.kind)! }));
 }
 
 /** The part of the site a page is in, if that part has a sidebar. */
