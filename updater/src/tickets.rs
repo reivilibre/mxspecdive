@@ -366,4 +366,65 @@ mod tests {
             );
         }
     }
+
+    fn stored(store: &Store, number: u64, body: &str, mentions: Mentions) -> String {
+        let repo = RepoRef {
+            forge: crate::config::ForgeKind::Github,
+            slug: "a/b".into(),
+        };
+        let rel = path(&repo, number);
+        let ticket = Ticket {
+            repository: repo.slug.clone(),
+            number,
+            title: "Joining fails".into(),
+            url: String::new(),
+            state: crate::model::PullState::Open,
+            labels: Vec::new(),
+            author: String::new(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            body: body.into(),
+            mentions,
+            correlation: None,
+        };
+        store.write_toml(&rel, &ticket).unwrap();
+        store.commit(&[&rel], "ticket").unwrap();
+        rel
+    }
+
+    #[test]
+    fn re_extracts_stored_tickets_mentions() {
+        let data = tempfile::tempdir().unwrap();
+        crate::git::git(data.path(), &["init", "-q"]).unwrap();
+        crate::git::git(data.path(), &["config", "user.name", "Test"]).unwrap();
+        crate::git::git(data.path(), &["config", "user.email", "test@example.org"]).unwrap();
+        let store = Store::open(data.path(), false, 10).unwrap();
+        let operation = operation("client-server", "sync", "/_matrix/client/v3/sync");
+        let spec = Spec {
+            definitions: BTreeMap::new(),
+            operations: BTreeMap::from([(operation.key(), operation)]),
+            events: BTreeMap::new(),
+            documents: BTreeMap::new(),
+        };
+        let vocabulary = Vocabulary::new(&spec);
+        let msc = Mentions {
+            mscs: vec![4186],
+            ..Mentions::default()
+        };
+        let outdated = stored(
+            &store,
+            1,
+            "See MSC4186 and /_matrix/client/v3/sync",
+            msc.clone(),
+        );
+        let current = stored(&store, 2, "See MSC4186", msc);
+
+        assert_eq!(remention(&store, &vocabulary).unwrap(), 1);
+        let ticket: Ticket = store.read_toml(&outdated).unwrap().unwrap();
+        assert_eq!(ticket.mentions.mscs, [4186]);
+        assert_eq!(ticket.mentions.endpoints, ["client-server/sync"]);
+        let ticket: Ticket = store.read_toml(&current).unwrap().unwrap();
+        assert_eq!(ticket.mentions.mscs, [4186]);
+        assert!(ticket.mentions.endpoints.is_empty());
+    }
 }
