@@ -20,6 +20,21 @@ const KINDS: Record<string, string> = {
 };
 const kindLabel = (kind: string) => KINDS[kind] ?? kind.replace(/-/g, " ");
 
+/** Each kind of work in progress, and the kinds of gap it leaves. */
+const PROGRESS: Record<string, { label: (implementation: string) => string; gaps: string[] }> = {
+  conversion: {
+    label: () => "MSCs converted",
+    gaps: ["not-converted", "conversion-blocked", "conversion-outdated"],
+  },
+  "msc-review": { label: () => "MSCs reviewed for ambiguities", gaps: ["not-reviewed"] },
+  "msc-audit": { label: (i) => `MSCs audited in ${i}`, gaps: ["msc-not-audited"] },
+  "area-review": { label: () => "Spec areas reviewed for ambiguities", gaps: ["areas-not-reviewed"] },
+  "area-audit": { label: (i) => `Spec areas audited in ${i}`, gaps: ["areas-not-audited"] },
+  "ticket-fetch": { label: () => "Repositories' issues fetched", gaps: ["tickets-not-fetched"] },
+  "ticket-correlation": { label: () => "Issues correlated", gaps: ["tickets-not-correlated"] },
+  "anchor-placement": { label: () => "Anchors placed", gaps: ["orphaned-anchors"] },
+};
+
 /** Where a gap's subject is on this site, and what to call it. */
 function subjectLink(subject: string): { label: string; href: string | undefined; msc: boolean } {
   const msc = /^msc\/(\d+)(\/support\/)?/.exec(subject);
@@ -48,22 +63,58 @@ const sections = [...byKind].map(([kind, details]) => ({
   shared: [...details].filter(([, list]) => list.length > 1),
   single: [...details.values()].filter((list) => list.length === 1).map((list) => list[0]!),
 }));
+
+// Work with nothing to do yet has no bar.
+const bars = s.data.progress
+  .filter(({ total }) => total > 0)
+  .map(({ kind, implementation, done, total }) => {
+    const known = PROGRESS[kind];
+    const section = known?.gaps.find((gap) => byKind.has(gap));
+    return {
+      label: known?.label(s.implementationName(implementation ?? "")) ?? kindLabel(kind),
+      href: section && `#${section}`,
+      done,
+      total,
+    };
+  });
+// Gaps that no bar counts, such as failing jobs.
+const uncounted = sections.filter(
+  ({ kind }) =>
+    !s.data.progress.some((p) => p.total > 0 && PROGRESS[p.kind]?.gaps.includes(kind)),
+);
 ---
 
 <Base title="Gaps">
   <h1>Gaps</h1>
   <p class="lede">
-    What is still missing from this site's data, worked through a little every day.
+    The work still to do on this site's data, done a little every day.
   </p>
-  <ul>
+  <dl class="gap-progress">
     {
-      sections.map(({ kind, count }) => (
-        <li>
-          <a href={`#${kind}`}>{kindLabel(kind)}</a>: {count}
-        </li>
+      bars.map(({ label, href, done, total }) => (
+        <div>
+          <dt>{href ? <a href={href}>{label}</a> : label}</dt>
+          <dd>
+            <progress value={done} max={total} />
+            <span>
+              {done} / {total}
+            </span>
+          </dd>
+        </div>
       ))
     }
-  </ul>
+  </dl>
+  {
+    uncounted.length > 0 && (
+      <ul>
+        {uncounted.map(({ kind, count }) => (
+          <li>
+            <a href={`#${kind}`}>{kindLabel(kind)}</a>: {count}
+          </li>
+        ))}
+      </ul>
+    )
+  }
   {
     sections.map(({ kind, shared, single }) => (
       <section>

@@ -41,6 +41,7 @@ export interface Data {
   areaReviews: Map<string, AreaReview>;
   divergences: S.Divergence[];
   tickets: S.Ticket[];
+  progress: S.Progress[];
   gaps: S.Gap[];
   operation(api: string, operationId: string): OpenApiOperation;
   eventSchema(name: string): JsonSchema;
@@ -167,6 +168,7 @@ function load(root: string): Data {
     }
   }
 
+  const gaps = readToml<S.Gaps>(root, "gaps.toml", "Gaps");
   const operations = new Map<string, OpenApiOperation>();
   const eventSchemas = new Map<string, JsonSchema>();
   const documents = new Map<string, string | undefined>();
@@ -184,7 +186,8 @@ function load(root: string): Data {
       requireToml<S.Divergence>(root, rel, "Divergence"),
     ),
     tickets: walkToml(root, "tickets").map((rel) => requireToml<S.Ticket>(root, rel, "Ticket")),
-    gaps: readToml<S.Gaps>(root, "gaps.toml", "Gaps")?.gap ?? [],
+    progress: gaps?.progress ?? [],
+    gaps: gaps?.gap ?? [],
     operation(api, operationId) {
       const key = `${api}/${operationId}`;
       let operation = operations.get(key);
