@@ -1,13 +1,15 @@
 ---
-// Pagefind's UI needs JavaScript; without it, the rest of the site is still
-// browsable from the indexes.
+// Results come from Pagefind's API, which needs JavaScript; without it, the
+// rest of the site is still browsable from the indexes.
 import Base from "../layouts/Base.astro";
 ---
 
 <Base title="Search" indexed={false}>
   <h1>Search</h1>
-  <link href="/pagefind/pagefind-ui.css" rel="stylesheet" />
-  <div id="search"></div>
+  <form class="search-page" action="/search/" method="get" role="search">
+    <label for="search-query" class="visually-hidden">Search</label>
+    <input id="search-query" type="search" name="q" placeholder="Search the spec, endpoints, MSCs…" />
+  </form>
   <noscript>
     <p>
       Search needs JavaScript. Without it, browse the <a href="/api/">API</a>,
@@ -15,12 +17,176 @@ import Base from "../layouts/Base.astro";
       form such as <a href="/api/sync/"><code>/api/sync</code></a>.
     </p>
   </noscript>
-  <script is:inline src="/pagefind/pagefind-ui.js"></script>
-  <script is:inline>
-    const ui = new PagefindUI({ element: "#search", showSubResults: true, showImages: false });
-    const query = new URLSearchParams(location.search).get("q");
-    if (query) {
-      ui.triggerSearch(query);
-    }
-  </script>
+  <nav class="tabs" aria-label="Results" hidden>
+    <a href="?tab=spec" data-tab="spec">Spec</a>
+    <a href="?tab=msc" data-tab="msc">MSCs</a>
+  </nav>
+  <p class="search-status" aria-live="polite"></p>
+  <ol class="search-results"></ol>
+  <button type="button" class="outline search-more" hidden>More results</button>
 </Base>
+
+<script>
+  import { startsOnMscs } from "../lib/search.ts";
+
+  /** The parts of Pagefind's API used here. */
+  interface Pagefind {
+    init(): Promise<void>;
+    debouncedSearch(query: string, options: object, timeout?: number): Promise<PagefindSearch | null>;
+  }
+  interface PagefindSearch {
+    results: { data(): Promise<PagefindResult> }[];
+    /** Counts per filter value, as if no filters were applied. */
+    totalFilters: Record<string, Record<string, number>>;
+  }
+  interface PagefindResult {
+    url: string;
+    excerpt: string;
+    meta: { title?: string };
+    sub_results: { title: string; url: string; excerpt: string }[];
+  }
+
+  type Tab = "spec" | "msc";
+  const TAB_NAMES: Record<Tab, string> = { spec: "the spec", msc: "MSCs" };
+  const PAGE_SIZE = 10;
+
+  const input = document.querySelector<HTMLInputElement>("#search-query")!;
+  const tabs = document.querySelector<HTMLElement>("nav.tabs")!;
+  const status = document.querySelector<HTMLElement>(".search-status")!;
+  const list = document.querySelector<HTMLOListElement>(".search-results")!;
+  const more = document.querySelector<HTMLButtonElement>(".search-more")!;
+
+  const params = new URLSearchParams(location.search);
+  input.value = params.get("q") ?? "";
+  // Chosen by clicking a tab; otherwise the query decides.
+  let chosenTab = params.get("tab") as Tab | null;
+  let results: PagefindSearch["results"] = [];
+  let shown = 0;
+  // Which search the results on show are from, as results load in pieces.
+  let generation = 0;
+
+  // A variable, so that Vite leaves the import (made by Pagefind after the
+  // build) alone.
+  const pagefindUrl = "/pagefind/pagefind.js";
+  const pagefind = (await import(/* @vite-ignore */ pagefindUrl)) as Pagefind;
+  await pagefind.init();
+
+  function href(query: string, tab: Tab | null): string {
+    const next = new URLSearchParams();
+    if (query !== "") {
+      next.set("q", query);
+    }
+    if (tab !== null) {
+      next.set("tab", tab);
+    }
+    const search = next.toString();
+    return search === "" ? location.pathname : `?${search}`;
+  }
+
+  async function showMore() {
+    const from = generation;
+    const page = await Promise.all(results.slice(shown, shown + PAGE_SIZE).map((r) => r.data()));
+    if (from !== generation) {
+      return;
+    }
+    shown += page.length;
+    list.append(...page.map(resultItem));
+    more.hidden = shown >= results.length;
+  }
+
+  function resultItem(result: PagefindResult): HTMLLIElement {
+    const li = document.createElement("li");
+    const title = document.createElement("a");
+    title.className = "title";
+    title.href = result.url;
+    title.textContent = result.meta.title ?? result.url;
+    const url = document.createElement("span");
+    url.className = "url";
+    url.textContent = result.url;
+    li.append(title, url);
+    // Sections of the page, but not the page itself again: proposals often
+    // open with their title as a heading.
+    const subs = result.sub_results
+      .filter((s) => s.url !== result.url && s.title !== result.meta.title)
+      .slice(0, 3);
+    if (subs.length === 0) {
+      li.append(excerpt(result.excerpt));
+    } else {
+      const ul = document.createElement("ul");
+      for (const sub of subs) {
+        const item = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = sub.url;
+        a.textContent = sub.title;
+        item.append(a, excerpt(sub.excerpt));
+        ul.append(item);
+      }
+      li.append(ul);
+    }
+    return li;
+  }
+
+  /** Pagefind escapes excerpts itself, marking the matches. */
+  function excerpt(html: string): HTMLParagraphElement {
+    const p = document.createElement("p");
+    p.className = "excerpt";
+    p.innerHTML = html;
+    return p;
+  }
+
+  async function search() {
+    const query = input.value.trim();
+    const tab = chosenTab ?? (startsOnMscs(query) ? "msc" : "spec");
+    history.replaceState(null, "", href(query, chosenTab));
+    if (query === "") {
+      generation++;
+      tabs.hidden = true;
+      status.textContent = "";
+      list.replaceChildren();
+      more.hidden = true;
+      return;
+    }
+    const found = await pagefind.debouncedSearch(query, { filters: { tab } }, 200);
+    if (found === null) {
+      // A later search superseded this one.
+      return;
+    }
+    const counts = found.totalFilters["tab"] ?? {};
+    tabs.hidden = false;
+    for (const a of tabs.querySelectorAll<HTMLAnchorElement>("a")) {
+      const name = a.dataset["tab"] as Tab;
+      a.href = href(query, name);
+      a.textContent = `${name === "msc" ? "MSCs" : "Spec"} (${counts[name] ?? 0})`;
+      if (name === tab) {
+        a.setAttribute("aria-current", "page");
+      } else {
+        a.removeAttribute("aria-current");
+      }
+    }
+    generation++;
+    results = found.results;
+    shown = 0;
+    list.replaceChildren();
+    status.textContent =
+      results.length === 0
+        ? `Nothing in ${TAB_NAMES[tab]} matches.`
+        : `${results.length} ${results.length === 1 ? "page" : "pages"} in ${TAB_NAMES[tab]}.`;
+    await showMore();
+  }
+
+  input.addEventListener("input", () => void search());
+  input.form!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void search();
+  });
+  tabs.addEventListener("click", (event) => {
+    const a = (event.target as Element).closest<HTMLAnchorElement>("a[data-tab]");
+    if (a !== null) {
+      event.preventDefault();
+      chosenTab = a.dataset["tab"] as Tab;
+      void search();
+    }
+  });
+  more.addEventListener("click", () => void showMore());
+  void search();
+</script>

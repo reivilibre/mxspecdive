@@ -1234,3 +1234,51 @@ dl.gap-progress {
     color: var(--muted-foreground);
   }
 }
+
+/* The search page. */
+/* Oat's display rules would otherwise show what the script has hidden. */
+nav.tabs[hidden],
+.search-more[hidden] {
+  display: none;
+}
+.search-page input {
+  width: 100%;
+}
+.search-status {
+  color: var(--muted-foreground);
+}
+ol.search-results {
+  padding: 0;
+  list-style: none;
+
+  > li {
+    margin-block: var(--space-6);
+  }
+  .title {
+    font-size: var(--text-5);
+    font-weight: var(--font-medium);
+  }
+  .url {
+    display: block;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: var(--text-8);
+    overflow-wrap: anywhere;
+  }
+  .excerpt {
+    margin-block: var(--space-1) 0;
+  }
+  ul {
+    margin-block: var(--space-2) 0;
+    padding-inline-start: var(--space-4);
+    border-inline-start: 2px solid var(--border);
+    list-style: none;
+  }
+  ul li + li {
+    margin-block-start: var(--space-2);
+  }
+  mark {
+    color: inherit;
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
