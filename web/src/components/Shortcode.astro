@@ -1,9 +1,10 @@
 ---
 // The spec's Hugo shortcodes, as links to this site's own pages.
-import { site } from "../data/site.ts";
-import type { Shortcode } from "../lib/hugo.ts";
+import { isFragment, site } from "../data/site.ts";
+import { stripFrontMatter, type Shortcode } from "../lib/hugo.ts";
 import EndpointLink from "./EndpointLink.astro";
 import Inline from "./Inline.astro";
+import Prose from "./Prose.astro";
 import VersionPill from "./VersionPill.astro";
 
 interface Props {
@@ -38,6 +39,9 @@ const eventTypes =
         ? ["m.room.message"]
         : [];
 const included = code.kind === "include" ? s.documentAreas(code.document)[0] : undefined;
+// Fragments are shown where they're included, as Hugo does.
+const fragment =
+  code.kind === "include" && isFragment(code.document) ? s.data.specDocument(code.document) : undefined;
 ---
 
 {code.kind === "added-in" && <VersionPill version={code.version} />}
@@ -73,7 +77,18 @@ const included = code.kind === "include" ? s.documentAreas(code.document)[0] : u
   )
 }
 {
+  fragment !== undefined && (
+    <div class="fragment">
+      <Prose
+        markdown={stripFrontMatter(fragment).body}
+        rewriteHref={(href) => s.specHref(href, code.kind === "include" ? code.document : "")}
+      />
+    </div>
+  )
+}
+{
   code.kind === "include" &&
+    fragment === undefined &&
     (included ? (
       <p>
         See <a href={s.areaRoute(included)}><Inline text={included.title} /></a>.
