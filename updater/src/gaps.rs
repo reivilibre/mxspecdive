@@ -324,7 +324,7 @@ mod tests {
             },
         );
         assert_eq!(
-            ticket_gaps(&repos, &cursors, &[]),
+            ticket_gaps(&repos, &cursors, &[]).gap,
             [
                 Gap {
                     subject: "tickets/github/a/new".into(),
@@ -363,7 +363,7 @@ mod tests {
             ticket("a/c", 1, PullState::Open, &[1234], true),
         ];
         assert_eq!(
-            ticket_gaps(&repos, &cursors, &tickets),
+            ticket_gaps(&repos, &cursors, &tickets).gap,
             [Gap {
                 subject: "tickets/github/a/b".into(),
                 kind: "tickets-not-correlated".into(),
@@ -371,6 +371,43 @@ mod tests {
                     "2 of 3 open issues mentioning an MSC, endpoint or event not correlated yet"
                         .into(),
             }]
+        );
+    }
+
+    #[test]
+    fn ticket_progress_counts_fetched_repositories_and_correlated_issues() {
+        let repos = [repo("a/b"), repo("a/c")];
+        let mut cursors = Cursors::default();
+        cursors.repository.insert(
+            "github/a/b".into(),
+            RepositoryCursor {
+                issues_since: Some("2026-12-18T00:00:00Z".into()),
+                etag: Some("W/\"x\"".into()),
+            },
+        );
+        let tickets = [
+            ticket("a/b", 1, PullState::Open, &[1234], false),
+            ticket("a/b", 2, PullState::Open, &[1234], true),
+            ticket("a/b", 3, PullState::Open, &[], false),
+            ticket("a/c", 1, PullState::Open, &[1234], true),
+            ticket("a/c", 2, PullState::Closed, &[1234], false),
+        ];
+        assert_eq!(
+            ticket_gaps(&repos, &cursors, &tickets).progress,
+            [
+                Progress {
+                    kind: "ticket-fetch".into(),
+                    implementation: None,
+                    done: 1,
+                    total: 2,
+                },
+                Progress {
+                    kind: "ticket-correlation".into(),
+                    implementation: None,
+                    done: 2,
+                    total: 3,
+                },
+            ]
         );
     }
 }
