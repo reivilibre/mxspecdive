@@ -13,10 +13,11 @@
     system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --header-height: 3.5rem;
-  --sidebar-width: 17rem;
+  /* Wider on wide screens, where endpoint paths would otherwise wrap. */
+  --sidebar-width: clamp(17rem, 24vw, 30rem);
   --toc-width: 13rem;
   --content-max: 54rem;
-  --page-max: 92rem;
+  --page-max: 104rem;
 }
 
 body {
