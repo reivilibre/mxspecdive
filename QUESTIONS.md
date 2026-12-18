@@ -53,6 +53,10 @@ secrets.
 **Chosen:** all issues (not pull requests) from matrix-spec and the
 implementation repos are copied with their deterministic mentions, but only
 open ones that mention an MSC, endpoint or event are sent for correlation.
+They go in batches of up to 8 similar tickets (by TF-IDF cosine similarity,
+counting shared mentions double) to share an agent run and its context;
+each ticket keeps its own provenance, so staleness is still per ticket. A
+few batches (`budget.ticket_correlations`) go first in every run.
 
 ## Divergence audit scope
 
