@@ -121,8 +121,8 @@ max_failures = 3
 max_spec_reviews = 8
 max_spec_audits = 2
 # Ticket correlation comes after all MSC work, which may never all be done, so
-# a few go first in every run.
-ticket_correlations = 16
+# a few batches (of up to 8 tickets) go first in every run.
+ticket_correlations = 4
 
 [data]
 push_every_commits = 10
