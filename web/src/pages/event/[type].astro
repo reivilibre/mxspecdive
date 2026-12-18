@@ -44,12 +44,11 @@ const unstableTypes = typeNames.filter((u, i) => typeNames.findIndex((x) => x.na
   {
     unstableTypes.length > 0 && (
       <p>
-        {proposedOnly ? "As" : "Also as"}{" "}
+        Unstable:{" "}
         {unstableTypes.map((u, i) => (
           <>
             {i > 0 && ", "}
             <code>{u.name}</code> <MscPill number={u.msc} />
-            {i === unstableTypes.length - 1 && "."}
           </>
         ))}
       </p>
