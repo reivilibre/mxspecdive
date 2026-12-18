@@ -3,6 +3,7 @@
 // a support file don't mention it in their code.
 import type { Support } from "../data/schema.ts";
 import { site } from "../data/site.ts";
+import KindIcon from "./KindIcon.astro";
 import Markdown from "./Markdown.astro";
 
 interface Props {
@@ -13,6 +14,7 @@ const { support } = Astro.props;
 const s = site();
 const implementations = s.data.sources.filter((x) => x.kind !== "spec" && x.kind !== "proposals");
 const statusClass = { full: "ok", partial: "warn", none: "removed", unknown: "" };
+const kindLabel = (kind: string) => kind.replace(/-sdk$/, " SDK").replace(/-/g, " ");
 
 function codeHref(id: string, commit: string, path: string, line?: number): string | undefined {
   const repository = s.data.sources.find((x) => x.id === id)?.repository;
@@ -24,10 +26,11 @@ function codeHref(id: string, commit: string, path: string, line?: number): stri
 ---
 
 <div class="table-scroll">
-  <table>
+  <table class="support">
     <thead>
       <tr>
         <th scope="col">Implementation</th>
+        <th scope="col">Kind</th>
         <th scope="col">Support</th>
         <th scope="col">Details</th>
       </tr>
@@ -38,10 +41,11 @@ function codeHref(id: string, commit: string, path: string, line?: number): stri
           const entry = support.find((x) => x.implementation === impl.id);
           return (
             <tr>
-              <th scope="row">
-                {impl.name}
-                <span class="lede"> ({impl.kind})</span>
-              </th>
+              <th scope="row">{impl.name}</th>
+              <td class="kind">
+                <KindIcon kind={impl.kind} />
+                {kindLabel(impl.kind)}
+              </td>
               <td>
                 {entry === undefined ? (
                   <span class="pill" title="Its code doesn't mention this">not mentioned</span>

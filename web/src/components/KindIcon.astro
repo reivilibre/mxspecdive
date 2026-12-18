@@ -1,0 +1,20 @@
+---
+// An icon for a kind of implementation: homeserver, client, client SDK.
+import Blocks from "@lucide/astro/icons/blocks";
+import Box from "@lucide/astro/icons/box";
+import MonitorSmartphone from "@lucide/astro/icons/monitor-smartphone";
+import Server from "@lucide/astro/icons/server";
+
+interface Props {
+  kind: string;
+}
+
+const icons: Record<string, typeof Server> = {
+  homeserver: Server,
+  client: MonitorSmartphone,
+  "client-sdk": Blocks,
+};
+const Icon = icons[Astro.props.kind] ?? Box;
+---
+
+<Icon aria-hidden="true" />

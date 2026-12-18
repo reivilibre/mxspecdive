@@ -1124,6 +1124,19 @@ table.schema {
   }
 }
 
+table.support {
+  .kind {
+    white-space: nowrap;
+    color: var(--muted-foreground);
+  }
+  .kind svg {
+    width: 1.1em;
+    height: 1.1em;
+    margin-inline-end: var(--space-1);
+    vertical-align: -0.15em;
+  }
+}
+
 h4.status code {
   padding: 0;
   background: none;
