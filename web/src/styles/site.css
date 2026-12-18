@@ -438,7 +438,7 @@ h2 code {
 /* What kind of page this is, above its title. */
 .eyebrow {
   margin-block-end: var(--space-1);
-  font-size: var(--text-7);
+  font-size: var(--text-6);
   font-weight: var(--font-medium);
   color: var(--muted-foreground);
 
