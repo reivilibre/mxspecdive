@@ -24,6 +24,8 @@ const nav = [
   ["/gaps/", "Gaps"],
 ];
 const current = Astro.url.pathname;
+// The search page's tabs: MSCs on their own, so they don't crowd out the spec.
+const searchTab = sidebarPart(current) === "msc" ? "msc" : "spec";
 // A slot filled by a false condition still counts as filled.
 const toc = Astro.slots.has("toc") ? (await Astro.slots.render("toc")).trim() : "";
 ---
@@ -72,7 +74,11 @@ const toc = Astro.slots.has("toc") ? (await Astro.slots.render("toc")).trim() : 
     </header>
     <div class:list={["layout", { "has-toc": toc !== "" }]}>
       <SideNav />
-      <main id="main" data-pagefind-body={indexed ? "" : undefined}>
+      <main
+        id="main"
+        data-pagefind-body={indexed ? "" : undefined}
+        data-pagefind-filter={indexed ? `tab:${searchTab}` : undefined}
+      >
         <slot />
       </main>
       {
