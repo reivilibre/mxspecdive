@@ -51,6 +51,28 @@ export function appliesTo(pointer: string, row: string): boolean {
   return !NESTING.has(next);
 }
 
+/**
+ * Whether a change at `pointer` only rewords something (a description,
+ * summary or title) rather than changing the schema. MSCs say what they
+ * reword in blocks instead.
+ */
+export function isWording(pointer: string): boolean {
+  const tokens = pointer.split("/");
+  const last = tokens.at(-1)!;
+  return ["description", "summary", "title"].includes(last) && tokens.at(-2) !== "properties";
+}
+
+/** The deepest of `rows` (pointers) that something at `pointer` is about. */
+export function rowFor(pointer: string, rows: string[]): string | undefined {
+  let best: string | undefined;
+  for (const row of rows) {
+    if (appliesTo(pointer, row) && (best === undefined || row.length > best.length)) {
+      best = row;
+    }
+  }
+  return best;
+}
+
 /** The properties of an object schema, including those from `allOf`. */
 function ownProperties(
   schema: JsonSchema,
