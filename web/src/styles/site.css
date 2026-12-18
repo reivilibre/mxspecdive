@@ -1181,3 +1181,14 @@ ul.columns {
 .operation pre {
   overflow-x: auto;
 }
+
+/* Gaps that say the same thing, listed by what they concern. */
+ul.gap-subjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+
+  & > li > .pill {
+    margin-inline-start: 0;
+  }
+}

@@ -2,11 +2,48 @@
 import { site } from "../data/site.ts";
 import Base from "../layouts/Base.astro";
 
-const gaps = site().data.gaps;
-const byKind = new Map<string, typeof gaps>();
-for (const gap of gaps) {
-  byKind.set(gap.kind, [...(byKind.get(gap.kind) ?? []), gap]);
+const s = site();
+// Conversion notes are shown with the conversion itself.
+const gaps = s.data.gaps.filter((gap) => gap.kind !== "conversion-note");
+const KINDS: Record<string, string> = {
+  "no-proposal-text": "No proposal text",
+  "not-converted": "Not converted",
+  "conversion-blocked": "Conversion blocked",
+  "conversion-outdated": "Conversion outdated",
+  "not-reviewed": "No ambiguity review",
+  "open-ambiguity": "Open ambiguities",
+  "msc-not-audited": "MSCs not audited",
+  "areas-not-reviewed": "Spec areas not reviewed",
+  "areas-not-audited": "Spec areas not audited",
+  "job-failing": "Failing jobs",
+  "orphaned-anchors": "Orphaned anchors",
+};
+const kindLabel = (kind: string) => KINDS[kind] ?? kind.replace(/-/g, " ");
+
+/** Where a gap's subject is on this site, and what to call it. */
+function subjectLink(subject: string): { label: string; href: string | undefined; msc: boolean } {
+  const msc = /^msc\/(\d+)(\/support\/)?/.exec(subject);
+  if (msc !== null) {
+    return { label: `MSC${msc[1]}`, href: `/msc/${msc[1]}/${msc[2] ? "support/" : ""}`, msc: true };
+  }
+  const review = /^spec-review\/(.*)#[^#]*$/.exec(subject);
+  const area = review === null ? undefined : s.areaById(review[1]!);
+  return { label: area?.title ?? subject, href: area && s.areaRoute(area), msc: false };
 }
+
+// Within a kind, gaps that say the same thing are listed together.
+const byKind = new Map<string, Map<string, typeof gaps>>();
+for (const gap of gaps) {
+  const details = byKind.get(gap.kind) ?? new Map<string, typeof gaps>();
+  details.set(gap.detail, [...(details.get(gap.detail) ?? []), gap]);
+  byKind.set(gap.kind, details);
+}
+const sections = [...byKind].map(([kind, details]) => ({
+  kind,
+  count: [...details.values()].reduce((n, list) => n + list.length, 0),
+  shared: [...details].filter(([, list]) => list.length > 1),
+  single: [...details.values()].filter((list) => list.length === 1).map((list) => list[0]!),
+}));
 ---
 
 <Base title="Gaps">
@@ -16,24 +53,52 @@ for (const gap of gaps) {
   </p>
   <ul>
     {
-      [...byKind].map(([kind, list]) => (
+      sections.map(({ kind, count }) => (
         <li>
-          <a href={`#${kind}`}>{kind.replace(/-/g, " ")}</a>: {list.length}
+          <a href={`#${kind}`}>{kindLabel(kind)}</a>: {count}
         </li>
       ))
     }
   </ul>
   {
-    [...byKind].map(([kind, list]) => (
+    sections.map(({ kind, shared, single }) => (
       <section>
-        <h2 id={kind}>{kind.replace(/-/g, " ")}</h2>
-        <ul>
-          {list.map((gap) => (
-            <li>
-              <code>{gap.subject}</code>: {gap.detail}
-            </li>
-          ))}
-        </ul>
+        <h2 id={kind}>{kindLabel(kind)}</h2>
+        {shared.map(([detail, list]) => (
+          <>
+            <p>
+              {detail[0]!.toUpperCase() + detail.slice(1)} <span class="lede">({list.length})</span>:
+            </p>
+            <ul class="plain gap-subjects">
+              {list.map((gap) => {
+                const { label, href, msc } = subjectLink(gap.subject);
+                return (
+                  <li>
+                    {msc ? (
+                      <a class="pill msc" href={href}>{label}</a>
+                    ) : href ? (
+                      <a href={href}><code>{label}</code></a>
+                    ) : (
+                      <code>{label}</code>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ))}
+        {single.length > 0 && (
+          <ul>
+            {single.map((gap) => {
+              const { label, href } = subjectLink(gap.subject);
+              return (
+                <li>
+                  {href ? <a href={href}>{label}</a> : <code>{label}</code>}: {gap.detail}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     ))
   }
