@@ -7,7 +7,7 @@ import { EVENT_KINDS, eventKind, type EventKind } from "../lib/eventkinds.ts";
 import { includes, parseShortcode, stripFrontMatter } from "../lib/hugo.ts";
 import { headingId, headingSource } from "../lib/markdown.ts";
 import { documentTree, type DocumentNode } from "../lib/spectree.ts";
-import { routeTable, type Routable } from "../lib/routes.ts";
+import { compareMethods, routeTable, type Routable } from "../lib/routes.ts";
 import { data, type Data, type Msc } from "./load.ts";
 import type { JsonSchema, OpenApiOperation } from "./openapi.ts";
 import type * as S from "./schema.ts";
@@ -463,7 +463,7 @@ function build(d: Data): Site {
     page.operations.sort(
       (a, b) =>
         Number(a.addedBy !== undefined) - Number(b.addedBy !== undefined) ||
-        a.method.localeCompare(b.method) ||
+        compareMethods(a.method, b.method) ||
         (a.addedBy ?? 0) - (b.addedBy ?? 0),
     );
   }

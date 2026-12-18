@@ -144,3 +144,14 @@ export function routeTable(paths: Routable[]): Map<string, Set<string>> {
   }
   return table;
 }
+
+const METHOD_ORDER = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+/** Orders HTTP methods as API documentation usually does: reads first. */
+export function compareMethods(a: string, b: string): number {
+  const rank = (m: string) => {
+    const i = METHOD_ORDER.indexOf(m.toUpperCase());
+    return i === -1 ? METHOD_ORDER.length : i;
+  };
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
