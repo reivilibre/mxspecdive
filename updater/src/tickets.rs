@@ -26,6 +26,7 @@ pub fn repositories(config: &Config) -> Vec<RepoRef> {
 
 pub fn ingest(store: &mut Store, config: &Config, forges: &mut Forges, spec: &Spec) -> Result<()> {
     let vocabulary = Vocabulary::new(spec);
+    remention(store, &vocabulary)?;
     for repo in repositories(config) {
         match ingest_repo(store, config, forges, &vocabulary, &repo) {
             Ok(()) => {}
@@ -92,6 +93,35 @@ fn ingest_repo(
     Ok(())
 }
 
+/// Re-extracts what every stored ticket mentions, for when the spec or the
+/// extraction has changed since it was fetched. Returns how many changed.
+fn remention(store: &Store, vocabulary: &Vocabulary) -> Result<usize> {
+    let mut changed = 0;
+    for rel in crate::reanchor::anchored_files(store)? {
+        if !rel.starts_with("tickets/") {
+            continue;
+        }
+        let Some(mut ticket) = store.read_toml::<Ticket>(&rel)? else {
+            continue;
+        };
+        let mentions = mentions_of(vocabulary, &ticket.title, &ticket.body);
+        if mentions != ticket.mentions {
+            ticket.mentions = mentions;
+            store.write_toml(&rel, &ticket)?;
+            changed += 1;
+        }
+    }
+    store.commit(
+        &["tickets"],
+        &format!("tickets: re-extract the mentions of {changed} ticket(s)"),
+    )?;
+    Ok(changed)
+}
+
+fn mentions_of(vocabulary: &Vocabulary, title: &str, body: &str) -> Mentions {
+    vocabulary.mentions(&format!("{title}\n{body}"))
+}
+
 fn ticket(
     repo: &RepoRef,
     issue: &Issue,
@@ -110,7 +140,7 @@ fn ticket(
         author: issue.author.clone(),
         created_at: issue.created_at.clone(),
         updated_at: issue.updated_at.clone(),
-        mentions: vocabulary.mentions(&format!("{}\n{body}", issue.title)),
+        mentions: mentions_of(vocabulary, &issue.title, &body),
         body,
         // Kept until the correlation job sees the new inputs and redoes it.
         correlation: previous.and_then(|p| p.correlation),
