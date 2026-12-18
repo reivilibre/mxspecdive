@@ -313,7 +313,7 @@ pub struct Overlay {
 #[serde(deny_unknown_fields)]
 pub struct Ambiguities {
     pub provenance: Provenance,
-    /// LLM output: gaps and ambiguities found, each with advice.
+    /// LLM output: gaps and ambiguities found.
     #[serde(default)]
     pub ambiguity: Vec<Ambiguity>,
 }
@@ -356,8 +356,10 @@ pub struct Ambiguity {
     /// Where it applies, if it could be placed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Anchor>,
-    /// What implementations should do meanwhile.
-    pub advice: Advice,
+    /// What implementations should do meanwhile. No longer asked for: only
+    /// older reviews have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advice: Option<Advice>,
     /// The MSC now answers this; kept so the history is visible.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resolved: bool,

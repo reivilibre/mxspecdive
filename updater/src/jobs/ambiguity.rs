@@ -1,7 +1,6 @@
-//! Ambiguity reviews: find the gaps a text leaves, with advice on what to do
-//! meanwhile. This module has the MSC review and what it shares with the
-//! review of the base spec (`spec_review`): the agent's output format and
-//! its validation. Every finding must be anchored to something that exists.
+//! Ambiguity reviews: find the gaps a text leaves. This module has the MSC
+//! review and what it shares with the review of the base spec
+//! (`spec_review`): the agent's output format and its validation. Every finding must be anchored to something that exists.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +11,7 @@ use super::{
     Context, Job, Profile, Subject, base_inputs, is_slug, msc_tier, read_agent_toml, staleness,
 };
 use crate::anchor::{self, Anchor, TextAnchor};
-use crate::model::{Advice, Ambiguities, Ambiguity, AmbiguityCategory, Severity};
+use crate::model::{Ambiguities, Ambiguity, AmbiguityCategory, Severity};
 use crate::msc;
 use crate::playpen::Mount;
 use crate::spec::markdown;
@@ -44,7 +43,6 @@ pub struct AgentAmbiguity {
     pub operation_id: Option<String>,
     pub event: Option<String>,
     pub pointer: Option<String>,
-    pub advice: String,
     #[serde(default)]
     pub resolved: bool,
 }
@@ -177,11 +175,7 @@ pub fn validate(
         if !seen.insert(&item.id) {
             problems.push(format!("id {:?} is used twice", item.id));
         }
-        for (field, value) in [
-            ("title", &item.title),
-            ("description", &item.description),
-            ("advice", &item.advice),
-        ] {
+        for (field, value) in [("title", &item.title), ("description", &item.description)] {
             if value.trim().is_empty() {
                 problems.push(format!("{}: {field} is empty", item.id));
             }
@@ -200,9 +194,7 @@ pub fn validate(
             severity: item.severity,
             description: item.description.trim().to_owned(),
             anchor,
-            advice: Advice {
-                text: item.advice.trim().to_owned(),
-            },
+            advice: None,
             resolved: item.resolved,
         });
     }
@@ -273,7 +265,6 @@ mod tests {
             operation_id: None,
             event: None,
             pointer: None,
-            advice: "Limit to 255 bytes.".into(),
             resolved: false,
         }
     }
@@ -346,7 +337,6 @@ category = "missing-limit"
 severity = "medium"
 description = "What is unanswered."
 quote = "The room name is a string."
-advice = "What to do."
 resolved = false
 
 [[ambiguity]]
@@ -358,7 +348,6 @@ description = "D"
 api = "client-server"
 operation_id = "createRoom"
 pointer = "/requestBody/content/application~1json/schema/properties/name"
-advice = "A"
 "#;
         let agent: AgentAmbiguities = toml::from_str(text).unwrap();
         assert_eq!(agent.ambiguity.len(), 2);

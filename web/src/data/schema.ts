@@ -11,14 +11,17 @@ export interface Advice {
 }
 
 export interface Ambiguities {
-  /** LLM output: gaps and ambiguities found, each with advice. */
+  /** LLM output: gaps and ambiguities found. */
   ambiguity?: Ambiguity[];
   provenance: Provenance;
 }
 
 export interface Ambiguity {
-  /** What implementations should do meanwhile. */
-  advice: Advice;
+  /**
+   * What implementations should do meanwhile. No longer asked for: only
+   * older reviews have it.
+   */
+  advice?: Advice;
   /** Where it applies, if it could be placed. */
   anchor?: Anchor;
   category: AmbiguityCategory;

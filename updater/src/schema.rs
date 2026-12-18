@@ -147,7 +147,7 @@ pub fn schema() -> Value {
     );
     files.typed::<model::Ambiguities>(
         "msc/{number}/ambiguities.toml",
-        "The MSC's ambiguity review, with advice.",
+        "The MSC's ambiguity review.",
     );
     files.typed::<model::Support>(
         "msc/{number}/support/{implementation}.toml",

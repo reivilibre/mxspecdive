@@ -19,7 +19,7 @@
       "properties": {
         "ambiguity": {
           "default": [],
-          "description": "LLM output: gaps and ambiguities found, each with advice.",
+          "description": "LLM output: gaps and ambiguities found.",
           "items": {
             "$ref": "#/$defs/Ambiguity"
           },
@@ -38,8 +38,15 @@
       "additionalProperties": false,
       "properties": {
         "advice": {
-          "$ref": "#/$defs/Advice",
-          "description": "What implementations should do meanwhile."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Advice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What implementations should do meanwhile. No longer asked for: only\nolder reviews have it."
         },
         "anchor": {
           "anyOf": [
@@ -80,8 +87,7 @@
         "title",
         "category",
         "severity",
-        "description",
-        "advice"
+        "description"
       ],
       "type": "object"
     },
@@ -1766,7 +1772,7 @@
       "schema": "#/$defs/Overlay"
     },
     {
-      "description": "The MSC's ambiguity review, with advice.",
+      "description": "The MSC's ambiguity review.",
       "format": "toml",
       "path": "msc/{number}/ambiguities.toml",
       "schema": "#/$defs/Ambiguities"
