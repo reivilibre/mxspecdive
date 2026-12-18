@@ -505,6 +505,107 @@ blockquote.box {
   }
 }
 
+/* Home page. */
+.hero {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+  margin-block: var(--space-6) var(--space-8);
+
+  img {
+    width: 6rem;
+    height: 6rem;
+    flex: none;
+    image-rendering: pixelated;
+  }
+  h1 {
+    margin: 0 0 var(--space-2);
+    font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
+  }
+  .lede {
+    margin: 0;
+    font-size: var(--text-5);
+  }
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-6);
+
+  li {
+    margin: 0;
+  }
+  a {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    height: 100%;
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-large);
+    background: var(--card);
+    color: var(--foreground);
+    text-decoration: none;
+    transition:
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast);
+    &:hover {
+      color: var(--foreground);
+      border-color: var(--accent);
+      box-shadow: var(--shadow-medium);
+    }
+  }
+  strong {
+    font-size: var(--text-5);
+    color: var(--accent);
+  }
+  .count {
+    font-weight: var(--font-medium);
+  }
+  .text {
+    color: var(--muted-foreground);
+    font-size: var(--text-7);
+  }
+}
+
+dl.markers {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-3) var(--space-6);
+
+  dt {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    font-weight: var(--font-semibold);
+  }
+  dd {
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+  .note-icon svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+}
+
+table.sources {
+  width: auto;
+  font-size: var(--text-7);
+
+  th {
+    padding-inline-end: var(--space-6);
+    font-weight: var(--font-medium);
+    text-align: start;
+  }
+  td,
+  th {
+    padding-block: var(--space-1);
+  }
+}
+
 /* Pills: MSCs, spec and room versions, states. */
 .pill {
   display: inline-flex;

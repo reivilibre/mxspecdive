@@ -1,4 +1,5 @@
 ---
+import NoteIcon from "../components/NoteIcon.astro";
 import { site } from "../data/site.ts";
 import Base from "../layouts/Base.astro";
 
@@ -7,53 +8,103 @@ const included = s.mscs.filter((m) => m.meta.included);
 const converted = included.filter((m) => m.overlay !== undefined);
 const fcp = included.filter((m) => m.meta.labels.some((l) => /final-comment-period/.test(l)));
 const implementations = s.data.sources.filter((x) => x.kind !== "spec" && x.kind !== "proposals");
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const sections = [
+  {
+    href: "/spec/",
+    title: "Spec",
+    count: plural(s.specTree.length, "document"),
+    text: "The prose, area by area, with what MSCs propose to change in place.",
+  },
+  {
+    href: "/api/",
+    title: "API",
+    count: plural(s.endpointPages.size, "endpoint"),
+    text: "Every endpoint, with its parameters, responses and proposed changes.",
+  },
+  {
+    href: "/event/",
+    title: "Events",
+    count: plural(s.eventPages.size, "event type"),
+    text: "Every event type and its content, field by field.",
+  },
+  {
+    href: "/msc/",
+    title: "MSCs",
+    count: `${included.length} included`,
+    text: `${plural(converted.length, "converted into proposed changes", "converted into proposed changes")}, ${fcp.length} in final comment period.`,
+  },
+  {
+    href: "/gaps/",
+    title: "Gaps",
+    count: plural(s.data.gaps.length, "gap"),
+    text: "What this site's data is still missing, worked through a little every day.",
+  },
+];
 ---
 
 <Base title="Home">
-  <h1>Matrix Spec Dive</h1>
-  <p class="lede">
-    One place to read each part of the Matrix spec together with what MSCs propose to change about
-    it, where it is ambiguous, and where implementations diverge from it.
-  </p>
+  <header class="hero">
+    <img src="/favicon.png" alt="" width="64" height="64" />
+    <div>
+      <h1>Matrix Spec Dive</h1>
+      <p class="lede">
+        Read each part of the Matrix spec together with what MSCs propose to change about it, where
+        it is ambiguous, and where implementations diverge from it.
+      </p>
+    </div>
+  </header>
 
-  <ul>
-    <li>
-      <a href="/api/">API</a>: {s.endpointPages.size} endpoints. Short forms such as
-      <a href="/api/sync/"><code>/api/sync</code></a> list what they could mean.
-    </li>
-    <li><a href="/event/">Events</a>: {s.eventPages.size} event types.</li>
-    <li>
-      <a href="/msc/">MSCs</a>: {included.length} included, {converted.length} converted into proposed
-      changes, {fcp.length} in final comment period.
-    </li>
-    <li><a href="/spec/">Spec</a>: the prose, area by area.</li>
-    <li><a href="/gaps/">Gaps</a>: {s.data.gaps.length} things still to work through.</li>
-  </ul>
-
-  <h2>What the markers mean</h2>
-  <dl>
-    <dt>MSC pills</dt>
-    <dd>Something an MSC proposes: a new endpoint, a changed field, new or reworded text.</dd>
-    <dt>Ambiguities</dt>
-    <dd>
-      Gaps found by an LLM reviewing a proposal or the spec, each with advice. Advice is always marked
-      as such: it is not part of the spec.
-    </dd>
-    <dt>Divergences</dt>
-    <dd>Where an implementation behaves differently from the spec or an MSC. They stay listed once fixed.</dd>
-    <dt>Tickets and review threads</dt>
-    <dd>Issues and open review comments about the text they're next to.</dd>
-  </dl>
-
-  <h2>Sources</h2>
-  <ul>
+  <ul class="plain cards">
     {
-      s.data.sources.map((x) => (
+      sections.map((x) => (
         <li>
-          {x.name} at <code>{x.version ?? x.commit.slice(0, 12)}</code>
+          <a href={x.href}>
+            <strong>{x.title}</strong>
+            <span class="count">{x.count}</span>
+            <span class="text">{x.text}</span>
+          </a>
         </li>
       ))
     }
   </ul>
+
+  <p>
+    Endpoints have short links: <a href="/api/sync/"><code>/api/sync</code></a> or
+    <a href="/api/rooms/-/join/"><code>/api/rooms/-/join</code></a> lead to the endpoints they could mean.
+  </p>
+
+  <h2>What the markers mean</h2>
+  <dl class="markers">
+    <dt><span class="pill msc">MSC1234</span></dt>
+    <dd>Something an MSC proposes: a new endpoint, a changed field, new or reworded text.</dd>
+    <dt data-note-kind="ambiguity"><span class="note-icon"><NoteIcon kind="ambiguity" /></span> Ambiguities</dt>
+    <dd>
+      Gaps found by an LLM reviewing a proposal or the spec, each with advice. Advice is always marked
+      as such: it is not part of the spec.
+    </dd>
+    <dt data-note-kind="divergence"><span class="note-icon"><NoteIcon kind="divergence" /></span> Divergences</dt>
+    <dd>Where an implementation behaves differently from the spec or an MSC. They stay listed once fixed.</dd>
+    <dt data-note-kind="ticket"><span class="note-icon"><NoteIcon kind="ticket" /></span> Tickets</dt>
+    <dd>Issues about the text they're next to.</dd>
+    <dt data-note-kind="thread"><span class="note-icon"><NoteIcon kind="thread" /></span> Review threads</dt>
+    <dd>Open review comments on an MSC's text.</dd>
+  </dl>
+
+  <h2>Sources</h2>
+  <table class="sources">
+    <tbody>
+      {
+        s.data.sources.map((x) => (
+          <tr>
+            <th scope="row">{x.name}</th>
+            <td>
+              <code>{x.version ?? x.commit.slice(0, 12)}</code>
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
   {implementations.length === 0 && <p class="lede">No implementations are tracked yet.</p>}
 </Base>
