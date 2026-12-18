@@ -522,6 +522,27 @@ mod tests {
     }
 
     #[test]
+    fn lets_running_agents_go_past_the_soft_limit() {
+        let usage = usage();
+        usage.requests.store(10, Ordering::Relaxed);
+        assert!(usage.exhaustion().is_some());
+        assert_eq!(usage.hard_exhaustion(), None);
+        usage.requests.store(12, Ordering::Relaxed);
+        assert_eq!(
+            usage.hard_exhaustion().as_deref(),
+            Some("hard request limit reached (12/12 requests)")
+        );
+        usage.requests.store(0, Ordering::Relaxed);
+        usage.tokens.store(119, Ordering::Relaxed);
+        assert_eq!(usage.hard_exhaustion(), None);
+        usage.tokens.store(120, Ordering::Relaxed);
+        assert_eq!(
+            usage.hard_exhaustion().as_deref(),
+            Some("hard token limit reached (120/120 tokens)")
+        );
+    }
+
+    #[test]
     fn tallies_opencode_go_cache_hits_and_cost() {
         let stream = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi!\"}}]}\n\n\
             data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":50,\
