@@ -89,7 +89,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
     )
   }
   <NoteList notes={notes} />
-  <NitpickLink from={{ area }} />
+  <NitpickLink area={area} />
   <nav aria-label="Areas" class="pager">
     {
       previous && (

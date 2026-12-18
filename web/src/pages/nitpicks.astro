@@ -1,6 +1,7 @@
 ---
 // Low-severity ambiguities: kept off the pages they're about, so as not to
-// drown out the ones that matter, and listed here by where they were found.
+// drown out the ones that matter, and listed here by area. An MSC's are on
+// its own Nitpicks tab.
 import Inline from "../components/Inline.astro";
 import NoteBody from "../components/NoteBody.astro";
 import NoteIcon from "../components/NoteIcon.astro";
@@ -10,16 +11,9 @@ import Base from "../layouts/Base.astro";
 const s = site();
 const groups = new Map<string, { id: string; href: string; title: string; notes: typeof s.nitpicks }>();
 for (const note of s.nitpicks) {
-  const group =
-    "msc" in note.from
-      ? {
-          id: nitpickGroup(note.from),
-          href: `/msc/${note.from.msc}/`,
-          title: `MSC${note.from.msc}: ${(s.data.mscs.get(note.from.msc)?.meta.title ?? "")
-            .replace(/^\[?WIP\]?\s*/i, "")
-            .replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "")}`,
-        }
-      : { id: nitpickGroup(note.from), href: s.areaRoute(note.from.area), title: note.from.area.title };
+  if (!("area" in note.from)) continue;
+  const { area } = note.from;
+  const group = { id: nitpickGroup(area), href: s.areaRoute(area), title: area.title };
   const existing = groups.get(group.id) ?? { ...group, notes: [] };
   existing.notes.push(note);
   groups.set(group.id, existing);
@@ -29,8 +23,8 @@ for (const note of s.nitpicks) {
 <Base title="Nitpicking">
   <h1>Nitpicking</h1>
   <p class="lede">
-    Low-severity ambiguities, found by an LLM reviewing a proposal or the spec. They're left off the
-    pages they're about, which list the rest.
+    Low-severity ambiguities, found by an LLM reviewing the spec. They're left off the pages they're
+    about, which list the rest. A proposal's are on its Nitpicks tab.
   </p>
   {groups.size === 0 && <p>None so far.</p>}
   {

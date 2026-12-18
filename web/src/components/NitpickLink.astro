@@ -4,11 +4,11 @@ import { nitpickGroup, site } from "../data/site.ts";
 import type { AreaEntry } from "../data/schema.ts";
 
 interface Props {
-  from: { msc: number } | { area: AreaEntry };
+  area: AreaEntry;
 }
 
-const group = nitpickGroup(Astro.props.from);
-const count = site().nitpicks.filter((n) => nitpickGroup(n.from) === group).length;
+const group = nitpickGroup(Astro.props.area);
+const count = site().nitpicks.filter((n) => "area" in n.from && nitpickGroup(n.from.area) === group).length;
 ---
 
 {

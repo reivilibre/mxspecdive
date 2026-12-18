@@ -126,7 +126,7 @@ export interface Site {
   areaTextChanges(area: S.AreaEntry): Proposed<TextChange>[];
   areaNotes(area: S.AreaEntry): Note[];
   mscNotes(msc: Msc): Note[];
-  /** Low-severity ambiguities, which only the nitpicking page shows. */
+  /** Low-severity ambiguities, which only the nitpicking pages show. */
   nitpicks: Extract<Note, { kind: "ambiguity" }>[];
   implementationName(id: string): string;
   endpointHref(api: string, operationId: string): string | undefined;
@@ -169,9 +169,9 @@ export function eventKindGroups(): ((typeof EVENT_KINDS)[number] & { pages: Even
   return EVENT_KINDS.filter(({ kind }) => byKind.has(kind)).map((k) => ({ ...k, pages: byKind.get(k.kind)! }));
 }
 
-/** Where a nitpick is listed on the nitpicking page, by whose review found it. */
-export function nitpickGroup(from: { msc: number } | { area: S.AreaEntry }): string {
-  return "msc" in from ? `msc${from.msc}` : from.area.id.replace(/[#/]/g, "-");
+/** Where an area's nitpicks are listed on the nitpicking page. */
+export function nitpickGroup(area: S.AreaEntry): string {
+  return area.id.replace(/[#/]/g, "-");
 }
 
 /** The part of the site a page is in, if that part has a sidebar. */
