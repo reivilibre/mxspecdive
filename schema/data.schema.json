@@ -1378,6 +1378,18 @@
           "description": "`spec`, `proposals`, or the implementation's kind (`homeserver`,\n`client`, `client-sdk`, ...).",
           "type": "string"
         },
+        "mentioned_mscs": {
+          "description": "For implementations: the MSCs its code mentions at `commit`, which\nare the ones it gets audited against.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "name": {
           "description": "Human-readable: `Synapse`.",
           "type": "string"

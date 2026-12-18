@@ -520,6 +520,11 @@ export interface SourceEntry {
    * `client`, `client-sdk`, ...).
    */
   kind: string;
+  /**
+   * For implementations: the MSCs its code mentions at `commit`, which
+   * are the ones it gets audited against.
+   */
+  mentioned_mscs?: number[];
   /** Human-readable: `Synapse`. */
   name: string;
   /** Clone URL. */

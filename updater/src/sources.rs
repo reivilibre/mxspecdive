@@ -27,12 +27,19 @@ pub const INDEX: &str = "sources.toml";
 
 fn write_index(store: &mut Store, config: &Config) -> Result<()> {
     let mut entries = vec![
-        ("matrix-spec", "Matrix specification", "spec", &config.spec),
+        (
+            "matrix-spec",
+            "Matrix specification",
+            "spec",
+            &config.spec,
+            false,
+        ),
         (
             "matrix-spec-proposals",
             "Matrix spec proposals",
             "proposals",
             &config.mscs.source,
+            false,
         ),
     ];
     for implementation in &config.implementations {
@@ -41,12 +48,20 @@ fn write_index(store: &mut Store, config: &Config) -> Result<()> {
             &implementation.name,
             &implementation.kind,
             &implementation.source,
+            true,
         ));
     }
     let mut index = SourceIndex { source: Vec::new() };
-    for (id, name, kind, source) in entries {
-        let commit = head_commit(&store.path(&source.path))?;
+    for (id, name, kind, source, implementation) in entries {
+        let checkout = store.path(&source.path);
+        let commit = head_commit(&checkout)?;
+        let mentioned_mscs = implementation.then(|| {
+            crate::jobs::divergence::mentioned_mscs(&checkout, &commit)
+                .into_iter()
+                .collect()
+        });
         index.source.push(SourceEntry {
+            mentioned_mscs,
             id: id.to_owned(),
             name: name.to_owned(),
             kind: kind.to_owned(),

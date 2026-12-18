@@ -66,6 +66,10 @@ pub struct SourceEntry {
     /// The latest release tag at or before `commit`, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// For implementations: the MSCs its code mentions at `commit`, which
+    /// are the ones it gets audited against.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentioned_mscs: Option<Vec<u32>>,
 }
 
 // --- spec/ ---------------------------------------------------------------
