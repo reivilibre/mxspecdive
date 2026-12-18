@@ -34,12 +34,8 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
     let included = msc::included(store)?;
     for meta in &included {
         let subject = msc::dir(meta.number);
+        // Without a proposal file there is nothing to work on.
         if meta.text_hash.is_none() {
-            gap(
-                subject.clone(),
-                "no-proposal-text",
-                "no proposal file found in the pull request".into(),
-            );
             continue;
         }
         match store.read_toml::<Conversion>(&conversion_path(meta.number))? {

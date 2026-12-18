@@ -6,7 +6,6 @@ const s = site();
 // Conversion notes are shown with the conversion itself.
 const gaps = s.data.gaps.filter((gap) => gap.kind !== "conversion-note");
 const KINDS: Record<string, string> = {
-  "no-proposal-text": "No proposal text",
   "not-converted": "Not converted",
   "conversion-blocked": "Conversion blocked",
   "conversion-outdated": "Conversion outdated",
