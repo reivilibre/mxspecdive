@@ -105,3 +105,15 @@ export function shortcodes(text: string, token: (code: Shortcode) => string): st
     (_, _delimiter: string, name: string, args: string) => token(shortcode(name, parseArgs(args))),
   );
 }
+
+/** The documents (modules, room version fragments) that `text` includes. */
+export function includes(text: string): string[] {
+  const out: string[] = [];
+  shortcodes(text, (code) => {
+    if (code.kind === "include") {
+      out.push(code.document);
+    }
+    return "";
+  });
+  return out;
+}

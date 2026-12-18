@@ -4,7 +4,7 @@
 // points at them.
 
 import { EVENT_KINDS, eventKind, type EventKind } from "../lib/eventkinds.ts";
-import { stripFrontMatter } from "../lib/hugo.ts";
+import { includes, stripFrontMatter } from "../lib/hugo.ts";
 import { headingSource } from "../lib/markdown.ts";
 import { documentTree, type DocumentNode } from "../lib/spectree.ts";
 import { routeTable, type Routable } from "../lib/routes.ts";
@@ -567,6 +567,21 @@ function build(d: Data): Site {
       const area = areas.find((a) => a.start <= start && start < a.end);
       if (area !== undefined) {
         headingRoutes.set(`${key}#${id}`, `${areaRoute(area)}#${id}`);
+      }
+    }
+  }
+  // Hugo renders included documents (modules, room version fragments) as
+  // part of the document including them, so links go to their headings
+  // through it.
+  for (const document of areasByDocument.keys()) {
+    const key = documentKey(document);
+    for (const included of includes(d.specDocument(document) ?? "")) {
+      const prefix = `${documentKey(included)}#`;
+      for (const [heading, route] of headingRoutes) {
+        const at = `${key}#${heading.slice(prefix.length)}`;
+        if (heading.startsWith(prefix) && !headingRoutes.has(at)) {
+          headingRoutes.set(at, route);
+        }
       }
     }
   }
