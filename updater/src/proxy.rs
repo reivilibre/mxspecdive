@@ -50,9 +50,23 @@ pub struct Usage {
 }
 
 impl Usage {
-    pub fn exhausted(&self) -> bool {
-        self.tokens.load(Ordering::Relaxed) >= self.max_tokens
-            || self.requests.load(Ordering::Relaxed) >= self.max_requests
+    /// Why the budget is spent, if it is.
+    pub fn exhaustion(&self) -> Option<String> {
+        let tokens = self.tokens.load(Ordering::Relaxed);
+        if tokens >= self.max_tokens {
+            return Some(format!(
+                "token budget spent ({tokens}/{} tokens)",
+                self.max_tokens
+            ));
+        }
+        let requests = self.requests.load(Ordering::Relaxed);
+        if requests >= self.max_requests {
+            return Some(format!(
+                "request budget spent ({requests}/{} requests)",
+                self.max_requests
+            ));
+        }
+        None
     }
 
     /// Everything used so far this run.
@@ -237,8 +251,8 @@ fn handle(mut request: tiny_http::Request, upstream: &Upstream, usage: &Arc<Usag
         return respond_error(request, 403, &format!("path {path} is not allowed"));
     }
     // 402 rather than 429: agents retry 429s forever.
-    if usage.exhausted() {
-        return respond_error(request, 402, "this run's LLM budget is spent");
+    if let Some(reason) = usage.exhaustion() {
+        return respond_error(request, 402, &format!("this run's LLM {reason}"));
     }
     usage.requests.fetch_add(1, Ordering::Relaxed);
 
@@ -487,7 +501,7 @@ mod tests {
         std::io::copy(&mut tap, &mut std::io::sink()).unwrap();
         drop(tap);
         assert_eq!(usage.tokens.load(Ordering::Relaxed), 110);
-        assert!(usage.exhausted());
+        assert!(usage.exhaustion().is_some());
     }
 
     #[test]

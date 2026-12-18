@@ -440,8 +440,8 @@ pub fn run(ctx: &mut Context) -> Result<()> {
             log::info!("wall-clock budget spent");
             break;
         }
-        if ctx.usage.exhausted() {
-            log::info!("LLM budget spent");
+        if let Some(reason) = ctx.usage.exhaustion() {
+            log::info!("LLM {reason}");
             break;
         }
         let profile_done = done_by_profile.entry(job.profile).or_default();
@@ -495,7 +495,8 @@ pub fn run(ctx: &mut Context) -> Result<()> {
                 ctx.store.write_toml(FAILURES, &failures)?;
                 ctx.store
                     .commit(&[FAILURES], &format!("state: record failure of {key}"))?;
-                if ctx.usage.exhausted() {
+                if let Some(reason) = ctx.usage.exhaustion() {
+                    log::info!("LLM {reason}");
                     break;
                 }
             }
