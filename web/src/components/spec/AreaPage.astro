@@ -10,6 +10,7 @@ import { documentKey, numbered, site } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
 import { stripFrontMatter } from "../../lib/hugo.ts";
 import { headingSource } from "../../lib/markdown.ts";
+import Breadcrumbs from "./Breadcrumbs.astro";
 
 interface Props {
   area: AreaEntry;
@@ -34,10 +35,9 @@ if (area.start === 0) {
     text = text.slice(match[0].length);
   }
 }
-const siblings = s.documentAreas(area.document);
-const index = siblings.indexOf(area);
-const previous = siblings[index - 1];
-const next = siblings[index + 1];
+const index = s.areaSequence.indexOf(area);
+const previous = s.areaSequence[index - 1];
+const next = s.areaSequence[index + 1];
 const notes = numbered(s.areaNotes(area), "");
 const support = s.data.areaReviews.get(area.id)?.support ?? [];
 const endpoints = (area.endpoints ?? []).flatMap((key) => {
@@ -49,9 +49,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
 ---
 
 <Base title={area.title}>
-  <nav aria-label="Breadcrumbs" class="lede">
-    <a href="/spec/">Spec</a> / <a href={s.areaRoute(siblings[0]!)}>{documentKey(area.document)}</a>
-  </nav>
+  <Breadcrumbs documentKey={documentKey(area.document)} />
   <h1 id={area.heading}><Inline text={area.title} /></h1>
   <article class="prose">
     <Prose

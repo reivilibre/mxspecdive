@@ -1,0 +1,31 @@
+---
+// A spec document: what it's called, and what's in it.
+import { site } from "../../data/site.ts";
+import Base from "../../layouts/Base.astro";
+import type { DocumentNode } from "../../lib/spectree.ts";
+import Inline from "../Inline.astro";
+import Breadcrumbs from "./Breadcrumbs.astro";
+import DocumentContents from "./DocumentContents.astro";
+
+interface Props {
+  node: DocumentNode;
+}
+
+const { node } = Astro.props;
+const s = site();
+const document = s.keyAreas(node.key)[0]?.document;
+const source = document && `https://github.com/matrix-org/matrix-spec/blob/${s.data.specCommit}/${document}`;
+---
+
+<Base title={node.title}>
+  <Breadcrumbs documentKey={node.key} isDocument />
+  <h1><Inline text={node.title} /></h1>
+  {
+    source && (
+      <p class="lede">
+        From <a href={source}><code>{document}</code></a>.
+      </p>
+    )
+  }
+  <DocumentContents node={node} />
+</Base>

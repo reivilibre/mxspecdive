@@ -1,0 +1,28 @@
+---
+// Where a spec page sits: the documents above it.
+import { documentRoute, site } from "../../data/site.ts";
+
+interface Props {
+  /** The document the page is in, by key. */
+  documentKey: string;
+  /** Whether the page is the document's own page. */
+  isDocument?: boolean;
+}
+
+const { documentKey, isDocument = false } = Astro.props;
+const ancestors = site().documentAncestors(documentKey);
+const above = isDocument ? ancestors.slice(0, -1) : ancestors;
+---
+
+<nav aria-label="Breadcrumbs" class="breadcrumbs">
+  <ol>
+    <li><a href="/spec/">Spec</a></li>
+    {
+      above.map((n) => (
+        <li>
+          <a href={documentRoute(n.key)}>{n.title}</a>
+        </li>
+      ))
+    }
+  </ol>
+</nav>

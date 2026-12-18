@@ -3,7 +3,9 @@
 // with every annotation (ambiguities, divergences, tickets, threads) that
 // points at them.
 
+import { stripFrontMatter } from "../lib/hugo.ts";
 import { headingSource } from "../lib/markdown.ts";
+import { documentTree, type DocumentNode } from "../lib/spectree.ts";
 import { routeTable, type Routable } from "../lib/routes.ts";
 import { data, type Data, type Msc } from "./load.ts";
 import type { JsonSchema, OpenApiOperation } from "./openapi.ts";
@@ -108,6 +110,18 @@ export interface Site {
   areaById(id: string): S.AreaEntry | undefined;
   /** The areas of a document, in order. */
   documentAreas(document: string): S.AreaEntry[];
+  /** The spec's documents (those with areas), as a tree. */
+  specTree: DocumentNode[];
+  /** A document by its key (`documentKey`). */
+  documentNode(key: string): DocumentNode | undefined;
+  /** Every document in the tree. */
+  documentNodes(): Iterable<DocumentNode>;
+  /** A document and the documents above it, outermost first. */
+  documentAncestors(key: string): DocumentNode[];
+  /** The areas of a document, by its key. */
+  keyAreas(key: string): S.AreaEntry[];
+  /** Every area, in the order of the tree. */
+  areaSequence: S.AreaEntry[];
   areaTextChanges(area: S.AreaEntry): Proposed<TextChange>[];
   areaNotes(area: S.AreaEntry): Note[];
   mscNotes(msc: Msc): Note[];
@@ -123,6 +137,11 @@ export interface Site {
 const SPEC_SITE = "https://spec.matrix.org/unstable";
 
 /** A link to a route's page: pages are directories, so links end in `/`. */
+/** A spec document's page. */
+export function documentRoute(key: string): string {
+  return `/spec/${key}/`;
+}
+
 export function pageHref(route: string): string {
   return route.endsWith("/") ? route : `${route}/`;
 }
@@ -189,6 +208,23 @@ function build(d: Data): Site {
     push(areasByDocument, area.document, area);
   }
   const areaRoute = (area: S.AreaEntry) => `/spec/${area.id.replace("#", "/")}/`;
+  const areasByKey = new Map([...areasByDocument].map(([document, areas]) => [documentKey(document), areas]));
+  const specTree = documentTree(
+    [...areasByDocument].map(([document, areas]) => {
+      const { title, weight } = stripFrontMatter(d.specDocument(document) ?? "");
+      return { key: documentKey(document), title: title ?? areas[0]!.title, weight };
+    }),
+  );
+  const documentNodes = new Map<string, DocumentNode>();
+  const areaSequence: S.AreaEntry[] = [];
+  const walk = (nodes: DocumentNode[]) => {
+    for (const node of nodes) {
+      documentNodes.set(node.key, node);
+      areaSequence.push(...(areasByKey.get(node.key) ?? []));
+      walk(node.children);
+    }
+  };
+  walk(specTree);
   const areaAt = (document: string, offset: number) =>
     areasByDocument.get(document)?.find((a) => a.start <= offset && offset < a.end);
   const areasOfEndpoint = new Map<string, S.AreaEntry[]>();
@@ -521,9 +557,8 @@ function build(d: Data): Site {
         return target;
       }
     } else {
-      const area = d.areas.find((a) => documentKey(a.document) === key);
-      if (area !== undefined) {
-        return areaRoute(area);
+      if (documentNodes.has(key)) {
+        return documentRoute(key);
       }
     }
     return `${SPEC_SITE}/${key === "index" ? "" : `${key}/`}${fragment === "" ? "" : `#${fragment}`}`;
@@ -549,6 +584,25 @@ function build(d: Data): Site {
     areaRoute,
     areaById: (id) => areaById.get(id),
     documentAreas: (document) => areasByDocument.get(document) ?? [],
+    specTree,
+    documentNode: (key) => documentNodes.get(key),
+    documentNodes: () => documentNodes.values(),
+    documentAncestors: (key) => {
+      const out: DocumentNode[] = [];
+      const visit = (nodes: DocumentNode[]): boolean =>
+        nodes.some((n) => {
+          out.push(n);
+          if (n.key === key || visit(n.children)) {
+            return true;
+          }
+          out.pop();
+          return false;
+        });
+      visit(specTree);
+      return out;
+    },
+    keyAreas: (key) => areasByKey.get(key) ?? [],
+    areaSequence,
     areaTextChanges: (area) => textChangesByArea.get(area.id) ?? [],
     areaNotes: (area) => notesByArea.get(area.id) ?? [],
     mscNotes: (msc) => notesByMsc.get(msc.meta.number) ?? [],
