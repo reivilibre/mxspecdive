@@ -1,4 +1,6 @@
 ---
+// A spec version (`v1.2`) or, in room version fragments, a room version
+// (`10`): spec versions always have a dot.
 interface Props {
   version: string;
   changed?: boolean;
@@ -6,16 +8,17 @@ interface Props {
 
 const { version, changed = false } = Astro.props;
 const v = version.replace(/^v/, "");
+const what = v.includes(".") ? "spec" : "room";
 ---
 
 {
   changed ? (
-    <span class="pill" title={`Changed in spec version ${v}`}>
-      changed in v{v}
+    <span class="pill" title={`Changed in ${what} version ${v}`}>
+      changed in {what === "room" && "room "}v{v}
     </span>
   ) : (
-    <span class="pill" title={`Added in spec version ${v}`}>
-      spec v{v}+
+    <span class="pill" title={`Added in ${what} version ${v}`}>
+      {what} v{v}+
     </span>
   )
 }

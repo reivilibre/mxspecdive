@@ -16,8 +16,8 @@
   none (see the `TODO` in `web/astro.config.ts`). The site never redirects.
 - A Tufte-style sidenotes mode for notes on wide screens; for now notes are
   markers (with a peek on hover or focus) linking to a list after the text.
-- Room version pills (`room v9`): the data has no structured room versions
-  yet, so only spec version pills are shown.
+- Room version pills (`room v9`) only come from the room version fragments'
+  shortcodes; the data has no structured room versions yet.
 - PR #4379 is stored as "MSC 0": its proposal file is the template
   (`0000-proposal-template.md`), so the number falls back to 0. Pull requests
   whose number comes out as 0 should probably be skipped.
