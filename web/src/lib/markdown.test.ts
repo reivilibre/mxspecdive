@@ -14,6 +14,15 @@ test("renders headings with explicit and automatic IDs", async () => {
   assert.match(html, /<h3 id="room-topic">Room <code>topic<\/code><\/h3>/);
 });
 
+test("renders headings with id attributes and entities", async () => {
+  const html = await renderMarkdown(
+    '#### Login {id="legacy-login"}\n\n## Hooks {#hooks .wide}\n\n### Homeserver -&gt; AS\n',
+  );
+  assert.match(html, /<h4 id="legacy-login">Login<\/h4>/);
+  assert.match(html, /<h2 id="hooks">Hooks<\/h2>/);
+  assert.match(html, /<h3 id="homeserver---as">Homeserver -> AS<\/h3>/);
+});
+
 test("sanitises HTML and URLs", async () => {
   const html = await renderMarkdown(
     'Hi <script>alert(1)</script><b onclick="x()">bold</b> [x](javascript:alert(1))\n',
