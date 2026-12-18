@@ -7,7 +7,7 @@ import EndpointLink from "../../components/EndpointLink.astro";
 import Inline from "../../components/Inline.astro";
 import MscPill from "../../components/MscPill.astro";
 import Operation from "../../components/Operation.astro";
-import { site, type EndpointPage } from "../../data/site.ts";
+import { apiSectionLabel, site, type EndpointPage } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
 
 export const getStaticPaths = (() => {
@@ -37,13 +37,13 @@ const asked = `/${Astro.params.route}`;
 {
   page !== undefined && (
     <Base title={page.path} description={page.operations[0]?.operation.summary}>
-      <h1>
-        <code>{page.path}</code>
-      </h1>
-      <p class="lede">
-        {page.operations.map((o) => o.method).join(", ")} · {page.section} API
+      <p class="eyebrow">
+        <a href={`/api/#${page.section}`}>{apiSectionLabel(page.section)} API</a>
         {page.version && <> · {page.version}</>}
       </p>
+      <h1 class="path">
+        <code set:html={page.path.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+      </h1>
       {page.aliases.length > 0 && (
         <p>
           Also at{" "}

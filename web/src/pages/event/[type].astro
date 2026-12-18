@@ -27,7 +27,8 @@ const pageNotes = numbered(page.notes, "type-");
 ---
 
 <Base title={page.eventType}>
-  <h1><code>{page.eventType}</code></h1>
+  <p class="eyebrow"><a href="/event/">Event</a></p>
+  <h1 class="path"><code>{page.eventType}</code></h1>
   {
     page.areas.length > 0 && (
       <p>
@@ -63,10 +64,14 @@ const pageNotes = numbered(page.notes, "type-");
       const added = v.schema["x-addedInMatrixVersion"];
       return (
         <article class:list={["operation", { proposed: v.addedBy !== undefined }]} id={v.name}>
-          <h2>
-            <code>{v.variant ?? page.eventType}</code>
-            {v.schema.title && <span class="lede"> {v.schema.title}</span>}
-          </h2>
+          {page.variants.length > 1 || v.variant !== undefined ? (
+            <h2>
+              <code>{v.variant ?? page.eventType}</code>
+              {v.schema.title && <span class="lede"> {v.schema.title}</span>}
+            </h2>
+          ) : (
+            v.schema.title && <p class="lede">{v.schema.title}</p>
+          )}
           <p class="pills">
             {v.addedBy !== undefined && <MscPill number={v.addedBy} prefix="proposed by" />}
             {v.removedBy.map((n) => <MscPill number={n} prefix="removed by" />)}
