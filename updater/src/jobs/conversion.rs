@@ -162,8 +162,15 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         }
     })?;
 
-    let overlay = overlay::compute(&source, ctx.spec, &ctx.spec_commit, number, &patch)
-        .context("computing the overlay")?;
+    let overlay = overlay::compute(
+        &source,
+        ctx.spec,
+        &ctx.spec_commit,
+        number,
+        &crate::stack::Stack::default(),
+        &patch,
+    )
+    .context("computing the overlay")?;
     let conversion = Conversion {
         provenance: job.provenance(&ctx.model),
         base_commit: ctx.spec_commit.clone(),

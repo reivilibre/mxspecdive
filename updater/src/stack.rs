@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use crate::hashing::hash_str;
 use crate::model::Conversion;
 use crate::msc;
-use crate::overlay::conversion_path;
+use crate::overlay::{conversion_path, patch_path};
 use crate::store::Store;
 
 /// The provenance input recording which conversions a patch applies on top
@@ -114,7 +114,7 @@ pub fn current(
         if conversion.blocked || conversion.base_commit != base_commit {
             continue;
         }
-        let Some(stack) = stack(&current, requires, number)? else {
+        let Some(stack) = of(&current, requires, number)? else {
             continue;
         };
         if conversion.provenance.inputs.get(INPUT) == hash(&stack).as_ref() {
@@ -126,7 +126,7 @@ pub fn current(
 
 /// `number`'s stack (number and patch hash, in order), if every conversion
 /// in it is in `current`.
-pub fn stack(
+pub fn of(
     current: &BTreeMap<u32, String>,
     requires: &Requires,
     number: u32,
@@ -135,6 +135,29 @@ pub fn stack(
         .into_iter()
         .map(|r| current.get(&r).map(|h| (r, h.clone())))
         .collect())
+}
+
+/// The conversions a patch applies on top of.
+#[derive(Debug, Default)]
+pub struct Stack {
+    /// As recorded in provenance; `None` for no stack at all.
+    pub hash: Option<String>,
+    /// Their patches, in order.
+    pub patches: Vec<String>,
+}
+
+impl Stack {
+    /// Reads the patches of `stack` (as from [`of`]).
+    pub fn read(store: &Store, stack: &[(u32, String)]) -> Result<Stack> {
+        let mut patches = Vec::new();
+        for (number, _) in stack {
+            patches.push(store.read_text(&patch_path(*number))?.unwrap_or_default());
+        }
+        Ok(Stack {
+            hash: hash(stack),
+            patches,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -185,8 +208,8 @@ mod tests {
     fn stacks_need_every_requirement_current() {
         let r = requires(&[(1, &[]), (2, &[1]), (3, &[2])]);
         let current = BTreeMap::from([(1, "a".to_owned())]);
-        assert_eq!(stack(&current, &r, 1).unwrap(), Some(vec![]));
-        assert_eq!(stack(&current, &r, 2).unwrap(), Some(vec![(1, "a".into())]));
-        assert_eq!(stack(&current, &r, 3).unwrap(), None);
+        assert_eq!(of(&current, &r, 1).unwrap(), Some(vec![]));
+        assert_eq!(of(&current, &r, 2).unwrap(), Some(vec![(1, "a".into())]));
+        assert_eq!(of(&current, &r, 3).unwrap(), None);
     }
 }

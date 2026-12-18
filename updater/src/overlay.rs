@@ -5,7 +5,12 @@
 //! When the base spec moves, patches are re-applied with `git apply --3way`;
 //! only a conflict sends the MSC back to the LLM (by leaving its conversion
 //! stale).
+//!
+//! An MSC that builds on others has its patch and overlay against the base
+//! spec with their conversions applied (see `stack`), so that both hold only
+//! its own changes. It is refreshed after them, likewise.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -16,6 +21,7 @@ use crate::hashing::hash_str;
 use crate::model::{Conversion, Overlay};
 use crate::msc;
 use crate::spec::{Spec, diff};
+use crate::stack::{self, Stack};
 use crate::store::Store;
 
 pub fn conversion_path(number: u32) -> String {
@@ -78,6 +84,33 @@ impl Checkout {
         Ok(())
     }
 
+    /// Applies the patches of `stack` and commits them, so that they are
+    /// part of the base.
+    pub fn stack(&self, stack: &Stack) -> Result<()> {
+        if stack.patches.is_empty() {
+            return Ok(());
+        }
+        for patch in &stack.patches {
+            self.apply(patch)?;
+        }
+        git(&self.path, &["add", "-A"])?;
+        git(
+            &self.path,
+            &[
+                "-c",
+                "user.name=msd",
+                "-c",
+                "user.email=msd@localhost",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "stack",
+            ],
+        )?;
+        Ok(())
+    }
+
     /// The working tree's changes against its commit, as a patch.
     pub fn diff(&self) -> Result<String> {
         git(&self.path, &["add", "-A"])?;
@@ -97,23 +130,43 @@ pub fn refresh_all(
     let short = &base_commit[..12];
     let mut changed = Vec::new();
     let (mut rebases, mut recomputes) = (0, 0);
-    for meta in msc::included(store)? {
-        let number = meta.number;
+    let requires = stack::load(store)?;
+    // Conversions up to date by now, which the ones after them can build on.
+    let mut current = BTreeMap::new();
+    for number in stack::topological(&requires) {
         let Some(mut conversion) = store.read_toml::<Conversion>(&conversion_path(number))? else {
             continue;
+        };
+        if conversion.blocked {
+            continue;
+        }
+        let stack = match stack::of(&current, &requires, number) {
+            Ok(Some(stack)) => Stack::read(store, &stack)?,
+            Ok(None) => {
+                log::info!("msc/{number}: waiting for the conversions it builds on");
+                continue;
+            }
+            Err(e) => {
+                log::error!("msc/{number}: {e:#}");
+                continue;
+            }
         };
         let patch = store.read_text(&patch_path(number))?.unwrap_or_default();
 
         let mut dirty = false;
-        if conversion.base_commit != base_commit {
-            match rebase(&source, &patch, base_commit) {
+        if conversion.base_commit != base_commit
+            || conversion.provenance.inputs.get(stack::INPUT) != stack.hash.as_ref()
+        {
+            match rebase(&source, &stack, &patch, base_commit) {
                 Ok(rebased) => {
                     conversion.base_commit = base_commit.to_owned();
                     conversion.patch_hash = hash_str(&rebased);
-                    conversion
-                        .provenance
-                        .inputs
-                        .insert("base".into(), base_commit.to_owned());
+                    let inputs = &mut conversion.provenance.inputs;
+                    inputs.insert("base".into(), base_commit.to_owned());
+                    match &stack.hash {
+                        Some(hash) => inputs.insert(stack::INPUT.into(), hash.clone()),
+                        None => inputs.remove(stack::INPUT),
+                    };
                     store.write_text(&patch_path(number), &rebased)?;
                     store.write_toml(&conversion_path(number), &conversion)?;
                     rebases += 1;
@@ -126,14 +179,17 @@ pub fn refresh_all(
                 }
             }
         }
+        current.insert(number, conversion.patch_hash.clone());
 
         let existing: Option<Overlay> = store.read_toml(&overlay_path(number))?;
         let up_to_date = existing.as_ref().is_some_and(|o| {
-            o.patch_hash == conversion.patch_hash && o.base_commit == conversion.base_commit
+            o.patch_hash == conversion.patch_hash
+                && o.base_commit == conversion.base_commit
+                && o.requires_hash == stack.hash
         });
         if !up_to_date {
             let patch = store.read_text(&patch_path(number))?.unwrap_or_default();
-            match compute(&source, base, base_commit, number, &patch) {
+            match compute(&source, base, base_commit, number, &stack, &patch) {
                 Ok(overlay) => {
                     store.write_toml(&overlay_path(number), &overlay)?;
                     recomputes += 1;
@@ -156,30 +212,40 @@ pub fn refresh_all(
     Ok(())
 }
 
-/// Re-applies `patch` onto `commit`, returning the patch against it.
-pub fn rebase(source: &Path, patch: &str, commit: &str) -> Result<String> {
+/// Re-applies `patch` onto `commit` with `stack` applied, returning the
+/// patch against that.
+pub fn rebase(source: &Path, stack: &Stack, patch: &str, commit: &str) -> Result<String> {
     let checkout = Checkout::new(source, commit)?;
+    checkout.stack(stack)?;
     checkout.apply(patch)?;
     checkout.diff()
 }
 
-/// The overlay for `patch` against the base spec at `base_commit`.
+/// The overlay for `patch` against the base spec at `base_commit` (`base`)
+/// with `stack` applied.
 pub fn compute(
     source: &Path,
     base: &Spec,
     base_commit: &str,
     number: u32,
+    stack: &Stack,
     patch: &str,
 ) -> Result<Overlay> {
     let checkout = Checkout::new(source, base_commit)?;
+    checkout.stack(stack)?;
+    let stacked = if stack.patches.is_empty() {
+        None
+    } else {
+        Some(Spec::load(&checkout.path).context("loading the spec with the MSCs it builds on")?)
+    };
     checkout.apply(patch)?;
     let patched = Spec::load(&checkout.path).context("loading the patched spec")?;
     Ok(Overlay {
         msc: number,
         base_commit: base_commit.to_owned(),
         patch_hash: hash_str(patch),
-        requires_hash: None,
-        change: diff::diff(base, &patched),
+        requires_hash: stack.hash.clone(),
+        change: diff::diff(stacked.as_ref().unwrap_or(base), &patched),
     })
 }
 
@@ -212,7 +278,7 @@ mod tests {
         let patch = checkout.diff().unwrap();
         assert!(patch.contains("maxLength: 512"));
 
-        let overlay = compute(root, &base, &commit, 9999, &patch).unwrap();
+        let overlay = compute(root, &base, &commit, 9999, &Stack::default(), &patch).unwrap();
         assert!(
             overlay.change.iter().any(|c| matches!(c,
             diff::Change::SchemaAdded { anchor, new_json }
@@ -224,6 +290,9 @@ mod tests {
         );
 
         // Rebasing onto the same commit is a no-op.
-        assert_eq!(rebase(root, &patch, &commit).unwrap(), patch);
+        assert_eq!(
+            rebase(root, &Stack::default(), &patch, &commit).unwrap(),
+            patch
+        );
     }
 }
