@@ -17,12 +17,12 @@ export function stripFrontMatter(text: string): {
   weight: number | undefined;
   body: string;
 } {
-  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  const match = /^---\n(?:([\s\S]*?)\n)?---\n/.exec(text);
   if (match === null) {
     return { title: undefined, weight: undefined, body: text };
   }
-  const title = /^title:\s*"?(.*?)"?\s*$/m.exec(match[1]!)?.[1];
-  const weight = /^weight:\s*(-?\d+)\s*$/m.exec(match[1]!)?.[1];
+  const title = /^title:\s*"?(.*?)"?\s*$/m.exec(match[1] ?? "")?.[1];
+  const weight = /^weight:\s*(-?\d+)\s*$/m.exec(match[1] ?? "")?.[1];
   return { title, weight: weight === undefined ? undefined : Number(weight), body: text.slice(match[0].length) };
 }
 
