@@ -41,10 +41,11 @@ pub fn classify(full_path: &str) -> EndpointPath {
     }
 }
 
+/// `v3`, `unstable`, or the old `r0`.
 fn is_version(component: &str) -> bool {
     component == "unstable"
         || component
-            .strip_prefix('v')
+            .strip_prefix(['v', 'r'])
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 

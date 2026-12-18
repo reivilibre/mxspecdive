@@ -174,20 +174,22 @@ impl Heat {
 
 /// What a ticket can mention: MSC numbers, endpoint paths and event types.
 pub struct Vocabulary {
-    /// `(needle, endpoint key)`: the path after the version, e.g.
-    /// `rooms/{roomId}/join`, with variables as wildcards.
-    endpoints: Vec<(Vec<String>, String)>,
+    /// `(section, needle, endpoint key)`: the section (`client`, ...) and
+    /// the path after the version, e.g. `rooms/{roomId}/join`, with
+    /// variables as wildcards.
+    endpoints: Vec<(String, Vec<String>, String)>,
     events: BTreeSet<String>,
 }
 
 impl Vocabulary {
     pub fn new(spec: &Spec) -> Vocabulary {
-        let mut endpoints: Vec<(Vec<String>, String)> = spec
+        let mut endpoints: Vec<(String, Vec<String>, String)> = spec
             .operations
             .values()
-            .filter(|o| o.endpoint.rest.contains('/'))
+            .filter(|o| !o.endpoint.rest.is_empty())
             .map(|o| {
                 (
+                    o.endpoint.section.clone(),
                     o.endpoint.rest.split('/').map(str::to_owned).collect(),
                     format!("{}/{}", o.api, o.operation_id),
                 )
@@ -223,8 +225,9 @@ impl Vocabulary {
             };
             let path = crate::spec::routes::classify(&token[at..]);
             let components: Vec<&str> = path.rest.trim_end_matches('/').split('/').collect();
-            for (pattern, key) in &self.endpoints {
-                if pattern.len() == components.len()
+            for (section, pattern, key) in &self.endpoints {
+                if *section == path.section
+                    && pattern.len() == components.len()
                     && pattern
                         .iter()
                         .zip(&components)
