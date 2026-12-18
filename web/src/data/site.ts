@@ -469,7 +469,9 @@ function build(d: Data): Site {
   for (const msc of included) {
     for (const alias of msc.conversion?.alias ?? []) {
       const target = [...endpointPages.values()].find((p) => p.path === alias.stable_path);
-      if (target !== undefined) {
+      // Aliases are per method, but methods share a page (and their path).
+      const known = target?.aliases.some((a) => a.path === alias.unstable_path && a.msc === msc.meta.number);
+      if (target !== undefined && !known) {
         target.aliases.push({ path: alias.unstable_path, msc: msc.meta.number });
         routables.push({ path: alias.unstable_path, target: target.route, alias: true });
       }
