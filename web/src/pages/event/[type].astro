@@ -78,7 +78,7 @@ const pageNotes = numbered(page.notes, "type-");
             {added !== undefined && <VersionPill version={added} />}
           </p>
           {v.schema.description && <Prose markdown={v.schema.description} rewriteHref={rewriteHref} />}
-          <SchemaTable schema={v.schema} pointer="" changes={v.changes} notes={notes} rewriteHref={rewriteHref} />
+          <SchemaTable schema={v.schema} pointer="" id={v.name} changes={v.changes} notes={notes} rewriteHref={rewriteHref} />
           <NoteList notes={notes} />
         </article>
       );

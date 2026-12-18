@@ -27,6 +27,8 @@ export interface JsonSchema {
   pattern?: string;
   "x-addedInMatrixVersion"?: string;
   "x-changedInMatrixVersion"?: Record<string, string>;
+  /** What the keys of a map with this as its values are: `mx-user-id`. */
+  "x-pattern-format"?: string;
 }
 
 export interface Parameter {

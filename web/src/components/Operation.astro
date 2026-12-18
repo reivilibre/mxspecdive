@@ -135,6 +135,7 @@ const STATUS_TEXT: Record<string, string> = {
           <SchemaTable
             schema={media.schema}
             pointer={`/requestBody/content/${escapePointer(type)}/schema`}
+            id={`${id}-request`}
             changes={view.changes}
             notes={notes}
             rewriteHref={rewriteHref}
@@ -168,6 +169,7 @@ const STATUS_TEXT: Record<string, string> = {
                     <SchemaTable
                       schema={media.schema}
                       pointer={`/responses/${escapePointer(status)}/content/${escapePointer(type)}/schema`}
+                      id={`${id}-${status}`}
                       changes={view.changes}
                       notes={notes}
                       rewriteHref={rewriteHref}

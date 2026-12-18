@@ -137,6 +137,66 @@ export function rows(
   return out;
 }
 
+/** What the keys of maps are, by `x-pattern-format`. */
+const KEY_FORMATS: Record<string, string> = {
+  "mx-room-id": "Room ID",
+  "mx-user-id": "User ID",
+  "mx-event-id": "Event ID",
+  "mx-server-name": "Server name",
+};
+
+/** The schema of a map's values, if `schema` (at `pointer`) is a map. */
+function mapValue(schema: JsonSchema, pointer: string): { schema: JsonSchema; pointer: string } | undefined {
+  if (schema.properties !== undefined) {
+    return undefined;
+  }
+  if (typeof schema.additionalProperties === "object") {
+    return { schema: schema.additionalProperties, pointer: `${pointer}/additionalProperties` };
+  }
+  const patterns = Object.entries(schema.patternProperties ?? {});
+  if (patterns.length === 1) {
+    const [pattern, value] = patterns[0]!;
+    return { schema: value, pointer: `${pointer}/patternProperties/${escapePointer(pattern)}` };
+  }
+  return undefined;
+}
+
+/** The values of a map, which `rows` doesn't expand, as a table of its own. */
+export interface MapType {
+  title: string;
+  schema: JsonSchema;
+  pointer: string;
+  /** The pointer of the map (or array of maps) whose values these are. */
+  from: string;
+}
+
+/** The maps in `schema` (at `pointer`) whose values have properties. */
+export function mapTypes(schema: JsonSchema, pointer: string, changes: ProposedSchemaChange[] = []): MapType[] {
+  const out: MapType[] = [];
+  const check = (s: JsonSchema, p: string, name: string) => {
+    let inner = s;
+    let at = p;
+    while (inner.type === "array" && inner.items !== undefined) {
+      inner = inner.items;
+      at = `${at}/items`;
+    }
+    const value = mapValue(inner, at);
+    if (value !== undefined && rows(value.schema, value.pointer, changes).length > 0) {
+      const title = value.schema.title ?? `${name} value`;
+      out.push({ title, ...value, from: p });
+      table(value.schema, value.pointer, title);
+    }
+  };
+  const table = (s: JsonSchema, p: string, name: string) => {
+    check(s, p, name);
+    for (const row of rows(s, p, changes)) {
+      check(row.schema, row.pointer, row.path);
+    }
+  };
+  table(schema, pointer, "");
+  return out;
+}
+
 export function typeLabel(schema: JsonSchema): string {
   const options = schema.oneOf ?? schema.anyOf;
   if (options !== undefined) {
@@ -149,17 +209,20 @@ export function typeLabel(schema: JsonSchema): string {
     case "array":
       return `[${schema.items === undefined ? "any" : typeLabel(schema.items)}]`;
     case "object":
-    case undefined:
+    case undefined: {
+      const value = mapValue(schema, "");
+      if (value !== undefined) {
+        const key = KEY_FORMATS[value.schema["x-pattern-format"] ?? ""] ?? "string";
+        return `{${key}: ${typeLabel(value.schema)}}`;
+      }
       if (schema.title !== undefined) {
         return schema.title;
-      }
-      if (typeof schema.additionalProperties === "object") {
-        return `{string: ${typeLabel(schema.additionalProperties)}}`;
       }
       if (schema.allOf !== undefined) {
         return schema.allOf.map(typeLabel).find((l) => l !== "any") ?? "object";
       }
       return schema.type ?? "any";
+    }
     default:
       return schema.type;
   }

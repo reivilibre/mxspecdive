@@ -1,9 +1,11 @@
 ---
 // A schema as a table of its properties, with what MSCs propose for each
-// property and markers for notes anchored to it.
+// property and markers for notes anchored to it. Maps of objects (rooms by
+// ID) get tables of their own after it, which their rows link to.
 import type { JsonSchema } from "../data/openapi.ts";
 import { noteAnchor, type NumberedNote, type Proposed, type SchemaChange } from "../data/site.ts";
-import { appliesTo, constraints, rows, typeLabel } from "../lib/schema.ts";
+import { headingId } from "../lib/markdown.ts";
+import { appliesTo, constraints, mapTypes, rows, typeLabel } from "../lib/schema.ts";
 import ChangeSummary from "./ChangeSummary.astro";
 import MscPill from "./MscPill.astro";
 import NoteMarker from "./NoteMarker.astro";
@@ -14,13 +16,26 @@ interface Props {
   schema: JsonSchema;
   /** Where `schema` is in the resolved operation or event. */
   pointer: string;
+  /** Unique on the page: the start of the IDs of the map tables. */
+  id: string;
   changes?: Proposed<SchemaChange>[];
   notes?: NumberedNote[];
   rewriteHref?: ((href: string) => string) | undefined;
 }
 
-const { schema, pointer, changes = [], notes = [], rewriteHref } = Astro.props;
-const all = rows(schema, pointer, changes);
+const { schema, pointer, id, changes = [], notes = [], rewriteHref } = Astro.props;
+const seen = new Map<string, number>();
+const types = mapTypes(schema, pointer, changes).map((t) => {
+  const base = `${id}-${headingId(t.title)}`;
+  const count = (seen.get(base) ?? 0) + 1;
+  seen.set(base, count);
+  return { ...t, id: count === 1 ? base : `${base}-${count}` };
+});
+const tables = [
+  { title: undefined, id: undefined, schema, pointer },
+  ...types,
+].map((t) => ({ ...t, rows: rows(t.schema, t.pointer, changes) }));
+const typeAt = (rowPointer: string) => types.find((t) => t.from === rowPointer);
 
 function notesAt(rowPointer: string): NumberedNote[] {
   return notes.filter(({ note }) => {
@@ -31,64 +46,82 @@ function notesAt(rowPointer: string): NumberedNote[] {
 ---
 
 {
-  all.length === 0 ? (
-    <p>
-      <code>{typeLabel(schema)}</code>
-      {constraints(schema).map((c) => <span class="constraints"> · {c}</span>)}
-    </p>
-  ) : (
-    <div class="table-scroll">
-      <table class="schema">
-        <colgroup><col class="name" /><col class="type" /><col /></colgroup>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Type</th>
-            <th scope="col">Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          {all.map((row) => {
-            const here = changes.filter(
-              (c) => appliesTo(c.change.anchor.pointer, row.pointer) && !(row.addedBy !== undefined && c.change.anchor.pointer === row.pointer),
-            );
-            const added = row.schema["x-addedInMatrixVersion"];
-            return (
-              <tr class:list={[`depth-${row.depth}`, { added: row.addedBy !== undefined }]}>
-                <td>
-                  <code>{row.path}</code>
-                  {row.required && (
-                    <span class="required" title="Required">
-                      {" "}*<span class="visually-hidden"> (required)</span>
-                    </span>
-                  )}
-                  {notesAt(row.pointer).map((n) => <NoteMarker numbered={n} />)}
-                </td>
-                <td>
-                  <code>{typeLabel(row.schema)}</code>
-                </td>
-                <td class="description">
-                  {(row.addedBy !== undefined || added !== undefined) && (
-                    <p class="pills">
-                      {row.addedBy !== undefined && <MscPill number={row.addedBy} prefix="proposed by" />}
-                      {added !== undefined && <VersionPill version={added} />}
-                    </p>
-                  )}
-                  {row.schema.description && <Prose markdown={row.schema.description} rewriteHref={rewriteHref} />}
-                  {constraints(row.schema).length > 0 && (
-                    <p class="constraints">{constraints(row.schema).join(" · ")}</p>
-                  )}
-                  {here.map((c) => (
-                    <p>
-                      <ChangeSummary proposed={c} at={row.pointer} />
-                    </p>
-                  ))}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
+  tables.map((table) => {
+    const label = <code>{typeLabel(table.schema)}</code>;
+    const own = typeAt(table.pointer);
+    return (
+      <>
+        {table.title !== undefined && (
+          <h5 class="map-type" id={table.id}>
+            {table.title}
+          </h5>
+        )}
+        {table.title !== undefined && table.schema.description && (
+          <Prose markdown={table.schema.description} rewriteHref={rewriteHref} />
+        )}
+        {table.rows.length === 0 ? (
+          <p>
+            {own ? <a href={`#${own.id}`}>{label}</a> : label}
+            {constraints(table.schema).map((c) => <span class="constraints"> · {c}</span>)}
+          </p>
+        ) : (
+          <div class="table-scroll">
+            <table class="schema">
+              <colgroup><col class="name" /><col class="type" /><col /></colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map((row) => {
+                  const here = changes.filter(
+                    (c) =>
+                      appliesTo(c.change.anchor.pointer, row.pointer) &&
+                      !(row.addedBy !== undefined && c.change.anchor.pointer === row.pointer),
+                  );
+                  const added = row.schema["x-addedInMatrixVersion"];
+                  const type = typeAt(row.pointer);
+                  const rowLabel = <code>{typeLabel(row.schema)}</code>;
+                  return (
+                    <tr class:list={[`depth-${row.depth}`, { added: row.addedBy !== undefined }]}>
+                      <td>
+                        <code>{row.path}</code>
+                        {row.required && (
+                          <span class="required" title="Required">
+                            {" "}*<span class="visually-hidden"> (required)</span>
+                          </span>
+                        )}
+                        {notesAt(row.pointer).map((n) => <NoteMarker numbered={n} />)}
+                      </td>
+                      <td>{type ? <a href={`#${type.id}`}>{rowLabel}</a> : rowLabel}</td>
+                      <td class="description">
+                        {(row.addedBy !== undefined || added !== undefined) && (
+                          <p class="pills">
+                            {row.addedBy !== undefined && <MscPill number={row.addedBy} prefix="proposed by" />}
+                            {added !== undefined && <VersionPill version={added} />}
+                          </p>
+                        )}
+                        {row.schema.description && <Prose markdown={row.schema.description} rewriteHref={rewriteHref} />}
+                        {constraints(row.schema).length > 0 && (
+                          <p class="constraints">{constraints(row.schema).join(" · ")}</p>
+                        )}
+                        {here.map((c) => (
+                          <p>
+                            <ChangeSummary proposed={c} at={row.pointer} />
+                          </p>
+                        ))}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
+    );
+  })
 }
