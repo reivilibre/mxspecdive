@@ -5,7 +5,8 @@
 //! A run works out which outputs are stale, queues them by priority (MSCs in
 //! final comment period first, then active ones, then the long tail), and
 //! works through the queue until it hits a budget, committing after each
-//! job. Whatever is still stale is simply picked up next run.
+//! job. Independent jobs run at the same time. Whatever is still stale is
+//! simply picked up next run.
 
 pub mod ambiguity;
 pub mod anchors;
@@ -469,83 +470,133 @@ fn profile_cap(config: &Config, profile: Profile) -> Option<u32> {
     }
 }
 
-/// Works through the queue until it is empty or a budget is spent.
-pub fn run(ctx: &mut Context) -> Result<()> {
+/// Works through the queue until it is empty or a budget is spent, running
+/// up to `parallel_jobs` jobs at a time: the most urgent that don't conflict
+/// with those already running (see `claims`). Once a budget is spent, no
+/// more jobs start, but running ones finish.
+pub fn run(ctx: &Context) -> Result<()> {
     let started = Instant::now();
     let wall = Duration::from_secs(ctx.config.budget.max_wall_minutes * 60);
+    let parallel = ctx.config.budget.parallel_jobs.max(1) as usize;
     let jobs = plan(ctx)?;
-    log::info!("{} stale job(s) queued", jobs.len());
+    log::info!(
+        "{} stale job(s) queued; running up to {parallel} at a time",
+        jobs.len()
+    );
+    let requires = crate::stack::load(ctx.store)?;
     let mut failures: Failures = ctx.store.read_toml(FAILURES)?.unwrap_or_default();
     let mut done = 0;
     let mut done_by_profile: BTreeMap<Profile, u32> = BTreeMap::new();
+    let mut queue: Vec<usize> = (0..jobs.len()).collect();
+    // Running jobs' claims, by index in `jobs`.
+    let mut running: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    let mut stopped = false;
+    let (finish, finished) = mpsc::channel::<(usize, Result<()>)>();
 
-    for job in &jobs {
-        if done >= ctx.config.budget.max_jobs {
-            log::info!("job budget spent");
-            break;
-        }
-        if started.elapsed() >= wall {
-            log::info!("wall-clock budget spent");
-            break;
-        }
-        if let Some(reason) = ctx.usage.exhaustion() {
-            log::info!("LLM {reason}");
-            break;
-        }
-        let profile_done = done_by_profile.entry(job.profile).or_default();
-        if profile_cap(ctx.config, job.profile).is_some_and(|cap| *profile_done >= cap) {
-            continue;
-        }
-        let key = job.key();
-        let inputs_hash = job.inputs_hash();
-        if let Some(failure) = failures.job.get(&key)
-            && failure.inputs_hash == inputs_hash
-            && failure.count >= ctx.config.budget.max_failures
-        {
-            log::debug!("{key}: skipped after {} failures", failure.count);
-            continue;
-        }
-
-        log::info!("{key}: running");
-        done += 1;
-        *profile_done += 1;
-        let result = run_job(ctx, job);
-        if let Some(seeded) = ctx.seeded.take()
-            && result.is_ok()
-        {
-            crate::memory::keep(ctx.store, &seeded, &key)?;
-        }
-        match result {
-            Ok(()) => {
-                if failures.job.remove(&key).is_some() {
-                    ctx.store.write_toml(FAILURES, &failures)?;
-                    ctx.store
-                        .commit(&[FAILURES], &format!("state: clear failures of {key}"))?;
-                }
-            }
-            Err(e) => {
-                log::error!("{key}: {e:#}");
-                let failure = failures.job.entry(key.clone()).or_insert(Failure {
-                    inputs_hash: inputs_hash.clone(),
-                    count: 0,
-                    last_error: String::new(),
-                });
-                if failure.inputs_hash != inputs_hash {
-                    failure.inputs_hash = inputs_hash;
-                    failure.count = 0;
-                }
-                failure.count += 1;
-                failure.last_error = crate::http::truncate(&format!("{e:#}"), 1000);
-                ctx.store.write_toml(FAILURES, &failures)?;
-                ctx.store
-                    .commit(&[FAILURES], &format!("state: record failure of {key}"))?;
-                if let Some(reason) = ctx.usage.exhaustion() {
+    std::thread::scope(|scope| -> Result<()> {
+        loop {
+            while !stopped && running.len() < parallel {
+                if done >= ctx.config.budget.max_jobs {
+                    log::info!("job budget spent");
+                    stopped = true;
+                } else if started.elapsed() >= wall {
+                    log::info!("wall-clock budget spent");
+                    stopped = true;
+                } else if let Some(reason) = ctx.usage.exhaustion() {
                     log::info!("LLM {reason}");
+                    stopped = true;
+                }
+                if stopped {
                     break;
                 }
+                let mut picked = None;
+                let mut position = 0;
+                while position < queue.len() {
+                    let index = queue[position];
+                    let job = &jobs[index];
+                    let profile_done = done_by_profile.get(&job.profile).copied().unwrap_or(0);
+                    if profile_cap(ctx.config, job.profile).is_some_and(|cap| profile_done >= cap) {
+                        queue.remove(position);
+                        continue;
+                    }
+                    let key = job.key();
+                    if let Some(failure) = failures.job.get(&key)
+                        && failure.inputs_hash == job.inputs_hash()
+                        && failure.count >= ctx.config.budget.max_failures
+                    {
+                        log::debug!("{key}: skipped after {} failures", failure.count);
+                        queue.remove(position);
+                        continue;
+                    }
+                    let claimed = claims(job, &requires);
+                    if running.values().any(|other| conflicts(other, &claimed)) {
+                        position += 1;
+                        continue;
+                    }
+                    queue.remove(position);
+                    picked = Some((index, claimed));
+                    break;
+                }
+                // Whatever is left waits for a running job to finish.
+                let Some((index, claimed)) = picked else {
+                    break;
+                };
+                let job = &jobs[index];
+                log::info!("{}: running", job.key());
+                done += 1;
+                *done_by_profile.entry(job.profile).or_default() += 1;
+                running.insert(index, claimed);
+                let finish = finish.clone();
+                let mut worker = ctx.clone();
+                scope.spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        run_job(&mut worker, job)?;
+                        if let Some(seeded) = worker.seeded.take() {
+                            crate::memory::keep(worker.store, &seeded, &job.key())?;
+                        }
+                        Ok(())
+                    }))
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("the job panicked")));
+                    let _ = finish.send((index, result));
+                });
+            }
+            if running.is_empty() {
+                break;
+            }
+            let (index, result) = finished.recv().expect("the run loop holds a sender");
+            running.remove(&index);
+            let job = &jobs[index];
+            let key = job.key();
+            match result {
+                Ok(()) => {
+                    if failures.job.remove(&key).is_some() {
+                        ctx.store.write_toml(FAILURES, &failures)?;
+                        ctx.store
+                            .commit(&[FAILURES], &format!("state: clear failures of {key}"))?;
+                    }
+                }
+                Err(e) => {
+                    log::error!("{key}: {e:#}");
+                    let inputs_hash = job.inputs_hash();
+                    let failure = failures.job.entry(key.clone()).or_insert(Failure {
+                        inputs_hash: inputs_hash.clone(),
+                        count: 0,
+                        last_error: String::new(),
+                    });
+                    if failure.inputs_hash != inputs_hash {
+                        failure.inputs_hash = inputs_hash;
+                        failure.count = 0;
+                    }
+                    failure.count += 1;
+                    failure.last_error = crate::http::truncate(&format!("{e:#}"), 1000);
+                    ctx.store.write_toml(FAILURES, &failures)?;
+                    ctx.store
+                        .commit(&[FAILURES], &format!("state: record failure of {key}"))?;
+                }
             }
         }
-    }
+        Ok(())
+    })?;
     log::info!(
         "ran {done} job(s); {} left for next time",
         jobs.len().saturating_sub(done as usize)

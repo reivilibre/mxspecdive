@@ -170,6 +170,11 @@ pub struct LlmConfig {
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     pub max_jobs: u32,
+    /// Jobs run at the same time, if they don't conflict. Agents spend most
+    /// of their time waiting for the LLM, so a few at once mostly shortens
+    /// the run; each holds a playpen container (see `playpen.memory`).
+    #[serde(default = "one")]
+    pub parallel_jobs: u32,
     pub max_wall_minutes: u64,
     /// Total LLM tokens (input + output) per run. No job starts past it;
     /// the proxy cuts running agents off 20% above it.
@@ -195,6 +200,10 @@ pub struct DataConfig {
     pub audit_refresh_days: u32,
     /// The same for audits against base spec areas.
     pub spec_audit_refresh_days: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 impl Config {

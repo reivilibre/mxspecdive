@@ -227,7 +227,7 @@ fn run_jobs(
     )?;
     playpen.prepare_network()?;
     std::fs::create_dir_all(&cli.scratch)?;
-    let mut ctx = jobs::Context {
+    let ctx = jobs::Context {
         config,
         store,
         spec,
@@ -238,7 +238,7 @@ fn run_jobs(
         model: secrets.model.clone(),
         seeded: Default::default(),
     };
-    jobs::run(&mut ctx)?;
+    jobs::run(&ctx)?;
     log::info!("LLM usage this run: {}", proxy.usage.tally());
     Ok(())
 }

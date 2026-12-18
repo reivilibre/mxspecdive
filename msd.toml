@@ -109,6 +109,8 @@ proxy_host = "msd-proxy"
 
 [budget]
 max_jobs = 64
+# Independent jobs run at the same time: agents mostly wait on the LLM.
+parallel_jobs = 3
 max_wall_minutes = 240
 max_tokens = 20_000_000
 max_requests = 4000

@@ -652,6 +652,7 @@ mod tests {
         };
         let budget = Budget {
             max_jobs: 1,
+            parallel_jobs: 1,
             max_wall_minutes: 1,
             max_tokens: 10,
             max_requests: 10,
@@ -758,6 +759,7 @@ mod tests {
         };
         let budget = Budget {
             max_jobs: 1,
+            parallel_jobs: 1,
             max_wall_minutes: 1,
             max_tokens: 10,
             max_requests: 10,
