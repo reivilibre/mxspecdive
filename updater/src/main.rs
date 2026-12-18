@@ -19,6 +19,7 @@ mod playpen;
 mod proxy;
 mod reanchor;
 mod schema;
+mod similarity;
 mod sources;
 mod spec;
 mod stack;
