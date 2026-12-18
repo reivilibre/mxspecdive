@@ -85,9 +85,6 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
                         ),
                     );
                 }
-                for note in conversion.notes {
-                    gap(subject.clone(), "conversion-note", note);
-                }
             }
         }
         match store.read_toml::<Ambiguities>(&crate::jobs::ambiguity::path(meta.number))? {
