@@ -28,7 +28,7 @@ const tickets = numbered(notes.filter((n) => n.kind === "ticket"), "t-");
 <Base title={`MSC${msc.meta.number} support`} description={msc.meta.title}>
   <MscHeader msc={msc} current="support" />
   <h2>Implementations</h2>
-  <SupportTable support={msc.support} />
+  <SupportTable support={msc.support} msc={msc.meta.number} />
   <NoteList notes={divergences} heading="Divergences" />
   <NoteList notes={tickets} heading="Tickets" />
 </Base>

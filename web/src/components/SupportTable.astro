@@ -1,6 +1,7 @@
 ---
-// Implementation support for an MSC or a spec area. Implementations without
-// a support file don't mention it in their code.
+// Implementation support for an MSC or a spec area. Implementations are only
+// audited against the MSCs their code mentions; spec areas are audited
+// gradually.
 import type { Support } from "../data/schema.ts";
 import { site } from "../data/site.ts";
 import KindIcon from "./KindIcon.astro";
@@ -8,9 +9,11 @@ import Markdown from "./Markdown.astro";
 
 interface Props {
   support: Support[];
+  /** The MSC it is for, if it is for one. */
+  msc?: number | undefined;
 }
 
-const { support } = Astro.props;
+const { support, msc } = Astro.props;
 const s = site();
 const implementations = s.data.sources.filter((x) => x.kind !== "spec" && x.kind !== "proposals");
 const statusClass = { full: "ok", partial: "warn", none: "removed", unknown: "" };
@@ -48,7 +51,11 @@ function codeHref(id: string, commit: string, path: string, line?: number): stri
               </td>
               <td>
                 {entry === undefined ? (
-                  <span class="pill" title="Its code doesn't mention this">not mentioned</span>
+                  msc !== undefined && impl.mentioned_mscs !== undefined && !impl.mentioned_mscs.includes(msc) ? (
+                    <span class="pill" title="Its code doesn't mention this MSC, so it isn't audited">not mentioned</span>
+                  ) : (
+                    <span class="pill" title="Not audited yet">unknown (scan pending)</span>
+                  )
                 ) : (
                   <span class="pills">
                     <span class={`pill ${statusClass[entry.status]}`}>{entry.status}</span>
