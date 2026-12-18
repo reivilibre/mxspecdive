@@ -491,6 +491,23 @@ mod tests {
     }
 
     #[test]
+    fn explains_why_the_budget_is_spent() {
+        let usage = usage();
+        assert_eq!(usage.exhaustion(), None);
+        usage.requests.store(10, Ordering::Relaxed);
+        assert_eq!(
+            usage.exhaustion().as_deref(),
+            Some("request budget spent (10/10 requests)")
+        );
+        usage.requests.store(0, Ordering::Relaxed);
+        usage.tokens.store(123, Ordering::Relaxed);
+        assert_eq!(
+            usage.exhaustion().as_deref(),
+            Some("token budget spent (123/100 tokens)")
+        );
+    }
+
+    #[test]
     fn tallies_opencode_go_cache_hits_and_cost() {
         let stream = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi!\"}}]}\n\n\
             data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":50,\
