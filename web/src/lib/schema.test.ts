@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appliesTo, escapePointer, mapTypes, rows, typeLabel } from "./schema.ts";
+import { appliesTo, escapePointer, isWording, mapTypes, rowFor, rows, typeLabel } from "./schema.ts";
 
 const EVENT = {
   allOf: [{ properties: { type: { type: "string" }, sender: { type: "string" } }, required: ["type"] }],
@@ -123,4 +123,23 @@ test("maps of objects become types of their own, not rows", () => {
 test("escapes pointer tokens", () => {
   assert.equal(escapePointer("application/json"), "application~1json");
   assert.equal(escapePointer("a~b"), "a~0b");
+});
+
+test("changes to descriptions and titles are wording, but properties called that aren't", () => {
+  assert.equal(isWording("/description"), true);
+  assert.equal(isWording("/responses/200/content/application~1json/schema/properties/chunk/description"), true);
+  assert.equal(isWording("/parameters/0/summary"), true);
+  assert.equal(isWording("/properties/content/title"), true);
+  assert.equal(isWording("/properties/content/properties/description"), false);
+  assert.equal(isWording("/properties/content/properties/title/description"), true);
+  assert.equal(isWording("/properties/content/maxLength"), false);
+});
+
+test("things anchored in a schema go on the deepest row they're about", () => {
+  const rows = ["/properties/a", "/properties/a/properties/b", "/properties/c"];
+  assert.equal(rowFor("/properties/a/properties/b", rows), "/properties/a/properties/b");
+  assert.equal(rowFor("/properties/a/properties/b/description", rows), "/properties/a/properties/b");
+  assert.equal(rowFor("/properties/a/maxLength", rows), "/properties/a");
+  assert.equal(rowFor("/properties/d", rows), undefined);
+  assert.equal(rowFor("", rows), undefined);
 });
