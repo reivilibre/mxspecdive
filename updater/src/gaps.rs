@@ -144,6 +144,12 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
         .iter()
         .filter(|a| !store.exists(&crate::jobs::spec_review::path(a)))
         .count();
+    progress.push(progress_of(
+        "area-review",
+        None,
+        areas.len() - unreviewed,
+        areas.len(),
+    ));
     if unreviewed > 0 {
         gap(
             "spec-review".into(),
@@ -163,6 +169,12 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
             .iter()
             .filter(|a| store.exists(&spec_audit::support_path(a, &implementation.id)))
             .count();
+        progress.push(progress_of(
+            "area-audit",
+            Some(&implementation.id),
+            audited,
+            auditable.len(),
+        ));
         if audited < auditable.len() {
             gap(
                 format!("spec-review/*/support/{}", implementation.id),
