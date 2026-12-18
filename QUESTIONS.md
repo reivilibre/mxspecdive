@@ -116,3 +116,12 @@ change, struck through and rewritten.
 **Chosen:** Pagefind's Default UI, which can be given the header form's
 `?q=`. Its newer Component UI can't yet. Search needs JavaScript; everything
 else works without it.
+
+## MSCs that build on other MSCs
+
+**Chosen:** the conversion agent can stop and list the MSCs it needs
+(`requires`); the conversion is redone once theirs are up to date, on a
+checkout with their patches applied. Its patch and overlay hold only its own
+changes, not theirs. Only included MSCs can be required: for one already in
+the spec, closed, or unknown, the agent is told to convert without it and
+note what's missing.
