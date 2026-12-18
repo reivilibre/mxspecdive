@@ -8,6 +8,7 @@ use crate::config::{Config, RepoRef};
 use crate::git::head_commit;
 use crate::jobs::FAILURES;
 use crate::jobs::divergence::{mentioned_mscs, support_path};
+use crate::jobs::spec_audit;
 use crate::model::{Conversion, Cursors, Failures, Gap, Gaps, Progress, PullState, Ticket};
 use crate::msc;
 use crate::msc::CURSORS;
@@ -154,21 +155,19 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
         );
     }
     for implementation in &config.implementations {
-        let audited = areas
+        let auditable: Vec<_> = areas
             .iter()
-            .filter(|a| {
-                store.exists(&crate::jobs::spec_audit::support_path(
-                    a,
-                    &implementation.id,
-                ))
-            })
+            .filter(|a| a.has_schemas() && spec_audit::relevant(implementation, a))
+            .collect();
+        let audited = auditable
+            .iter()
+            .filter(|a| store.exists(&spec_audit::support_path(a, &implementation.id)))
             .count();
-        let auditable = areas.iter().filter(|a| a.has_schemas()).count();
-        if audited < auditable {
+        if audited < auditable.len() {
             gap(
                 format!("spec-review/*/support/{}", implementation.id),
                 "areas-not-audited",
-                format!("{audited} of up to {auditable} spec areas audited"),
+                format!("{audited} of {} spec areas audited", auditable.len()),
             );
         }
     }

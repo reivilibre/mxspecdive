@@ -32,7 +32,7 @@ pub fn support_path(area: &Area, implementation: &str) -> String {
 }
 
 /// Whether `implementation` is meant to implement anything in `area`.
-fn relevant(implementation: &Implementation, area: &Area) -> bool {
+pub fn relevant(implementation: &Implementation, area: &Area) -> bool {
     !area.events.is_empty()
         || area
             .operations
