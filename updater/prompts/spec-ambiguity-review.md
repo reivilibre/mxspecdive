@@ -12,9 +12,9 @@ under `data/event-schemas/`.
 
 This is the specification itself, not a proposal: implementations already
 follow it, and every gap is a place where they may quietly disagree. Find
-the gaps an implementer would hit in this area: questions it leaves
-unanswered, or answers that could reasonably be read more than one way. For
-example:
+the gaps an implementer would hit in this area: questions about what it
+requires of implementations that it leaves unanswered, or answers that could
+reasonably be read more than one way. For example:
 
 - missing limits (maximum lengths, counts, sizes, timeouts, rate limits);
 - behaviour left undefined (errors, edge cases, ordering, concurrency,
@@ -24,8 +24,26 @@ example:
   with the rest of the specification;
 - wording that is unclear, or a schema that is missing or incomplete.
 
-Ignore matters of taste, and anything the rest of the specification
-answers.
+Only report a gap if two careful implementers who know the rest of the
+specification well could each follow this area and still build behaviour
+that doesn't work together, or couldn't build it at all. If you're unsure
+whether something meets that bar, leave it out: a few real gaps are worth
+far more than a long list padded with nitpicks, and most areas have only a
+handful, if any.
+
+Don't report:
+
+- text that requires nothing of implementations: introductions, rationale,
+  descriptions of threats or abuse, examples and history;
+- terms the specification defines, such as "joined" (a membership of
+  `join`), "state event" or "server name": they mean what it says;
+- behaviour the specification deliberately leaves to implementations,
+  unless leaving it open stops them working together;
+- matters of taste, and anything the rest of the specification answers.
+
+Severity is high if implementations following the specification would fail
+to work together or be insecure, medium if they would likely diverge, and
+low if they might diverge in ways that rarely matter.
 
 Write `/work/out/ambiguities.toml` in exactly this format, one
 `[[ambiguity]]` per gap:

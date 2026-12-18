@@ -6,8 +6,9 @@ of the current Matrix specification source, for context (prose under
 `data/event-schemas/`).
 {{previous}}
 
-Find the gaps an implementer would hit: questions the MSC leaves unanswered,
-or answers that could reasonably be read more than one way. For example:
+Find the gaps an implementer would hit: questions about what the MSC
+requires of implementations that it leaves unanswered, or answers that could
+reasonably be read more than one way. For example:
 
 - missing limits (maximum lengths, counts, sizes, timeouts, rate limits);
 - behaviour left undefined (errors, edge cases, ordering, concurrency,
@@ -16,8 +17,26 @@ or answers that could reasonably be read more than one way. For example:
 - contradictions, within the MSC or with the current specification;
 - wording that is unclear, or a schema that is missing or incomplete.
 
-Ignore matters of taste, and anything the current specification already
-answers.
+Only report a gap if two careful implementers who know the current
+specification well could each follow the MSC and still build behaviour that
+doesn't work together, or couldn't build it at all. If you're unsure whether
+something meets that bar, leave it out: a few real gaps are worth far more
+than a long list padded with nitpicks, and most MSCs have only a handful.
+
+Don't report:
+
+- text that requires nothing of implementations: background, motivation,
+  problem statements, descriptions of threats or abuse, examples,
+  alternatives and future work;
+- terms the specification defines, such as "joined" (a membership of
+  `join`), "state event" or "server name": they mean what it says;
+- behaviour the MSC deliberately leaves to implementations, unless leaving
+  it open stops them working together;
+- matters of taste, and anything the current specification already answers.
+
+Severity is high if implementations following the MSC would fail to work
+together or be insecure, medium if they would likely diverge, and low if
+they might diverge in ways that rarely matter.
 
 Write `/work/out/ambiguities.toml` in exactly this format, one
 `[[ambiguity]]` per gap:
