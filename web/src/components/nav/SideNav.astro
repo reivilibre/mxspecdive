@@ -23,11 +23,9 @@ const endpoints = [...s.endpointPages.values()]
   .sort((a, b) => a.short.localeCompare(b.short));
 
 const eventGroups = part === "event" ? eventKindGroups() : [];
-/** The MSCs proposing something or proposing changes, for pills. */
-const proposers = (views: { addedBy: number | undefined; changes: { msc: number }[] }[]) =>
-  [...new Set(views.flatMap((v) => [...(v.addedBy === undefined ? [] : [v.addedBy]), ...v.changes.map((c) => c.msc)]))].sort(
-    (a, b) => a - b,
-  );
+/** The MSCs that introduced something, for pills: changes to it aren't shown. */
+const proposers = (views: { addedBy: number | undefined }[]) =>
+  [...new Set(views.flatMap((v) => (v.addedBy === undefined ? [] : [v.addedBy])))].sort((a, b) => a - b);
 const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
 ---
 
