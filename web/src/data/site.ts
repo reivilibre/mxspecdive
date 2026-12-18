@@ -154,6 +154,11 @@ export function apiSectionLabel(section: string): string {
   return API_SECTIONS[section] ?? section;
 }
 
+/** The part of the site a page is in, if that part has a sidebar. */
+export function sidebarPart(path: string): "spec" | "api" | "event" | "msc" | undefined {
+  return /^\/(spec|api|event|msc)\//.exec(path)?.[1] as "spec" | "api" | "event" | "msc" | undefined;
+}
+
 /** A spec document's page. */
 export function documentRoute(key: string): string {
   return `/spec/${key}/`;

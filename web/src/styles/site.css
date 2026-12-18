@@ -150,14 +150,30 @@ header.site {
   }
 }
 
+header.site .to-sidenav {
+  display: none;
+}
+
+@media (width < 56rem) {
+  header.site .to-sidenav {
+    display: block;
+    font-size: var(--text-7);
+  }
+}
+
 @media (width < 48rem) {
   header.site .bar {
     flex-wrap: wrap;
     gap: var(--space-2) var(--space-4);
     padding: var(--space-2) var(--space-4);
   }
+  header.site .to-sidenav {
+    order: 1;
+    margin-inline-start: auto;
+  }
   header.site .search {
-    flex: 1 1 10rem;
+    order: 2;
+    flex: 1 1 100%;
   }
   header.site nav {
     order: 3;
@@ -655,6 +671,10 @@ li > .pill {
   margin-inline-start: var(--space-2);
 }
 
+.pills:empty {
+  display: none;
+}
+
 .pills {
   display: inline-flex;
   flex-wrap: wrap;
@@ -816,6 +836,11 @@ ol.notes {
 
   > h2 {
     margin-block-start: var(--space-4);
+  }
+  &:not(:has(> h2)) {
+    margin-block-start: var(--space-4);
+    padding-top: 0;
+    border-top: none;
   }
 
   &.proposed {

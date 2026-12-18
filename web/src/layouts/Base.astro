@@ -3,7 +3,7 @@ import "@knadh/oat/oat.min.css";
 import "../styles/site.css";
 
 import SideNav from "../components/nav/SideNav.astro";
-import { site } from "../data/site.ts";
+import { sidebarPart, site } from "../data/site.ts";
 import { plainText } from "../lib/markdown.ts";
 
 interface Props {
@@ -56,6 +56,13 @@ const toc = Astro.slots.has("toc");
             }
           </ul>
         </nav>
+        {
+          sidebarPart(current) && (
+            <a class="to-sidenav" href="#sidenav">
+              Contents
+            </a>
+          )
+        }
         <form class="search" action="/search/" method="get" role="search">
           <label for="site-search" class="visually-hidden">Search</label>
           <input id="site-search" type="search" name="q" placeholder="Search the spec, endpoints, MSCs…" />

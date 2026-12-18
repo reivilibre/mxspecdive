@@ -1,12 +1,12 @@
 ---
 // The sidebar: what's in the part of the site the current page is in.
-import { apiSectionLabel, documentKey, pageHref, site } from "../../data/site.ts";
+import { apiSectionLabel, documentKey, pageHref, sidebarPart, site } from "../../data/site.ts";
 import Inline from "../Inline.astro";
 import SpecTree from "./SpecTree.astro";
 
 const s = site();
 const path = Astro.url.pathname.replace(/\/?$/, "/");
-const part = /^\/(spec|api|event|msc)\//.exec(path)?.[1];
+const part = sidebarPart(path);
 
 // Spec: the document (and area) the page is.
 const area = part === "spec" ? s.data.areas.find((a) => s.areaRoute(a) === path) : undefined;
