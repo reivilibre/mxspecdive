@@ -1050,6 +1050,13 @@
             "$ref": "#/$defs/Gap"
           },
           "type": "array"
+        },
+        "progress": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Progress"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -1249,6 +1256,39 @@
         "msc",
         "base_commit",
         "patch_hash"
+      ],
+      "type": "object"
+    },
+    "Progress": {
+      "additionalProperties": false,
+      "description": "How far one kind of work has got.",
+      "properties": {
+        "done": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "implementation": {
+          "description": "The implementation it is for, if it is per implementation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "`conversion`, `msc-review`, `ticket-correlation`, ...",
+          "type": "string"
+        },
+        "total": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "done",
+        "total"
       ],
       "type": "object"
     },

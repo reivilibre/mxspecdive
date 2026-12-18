@@ -613,7 +613,22 @@ pub struct TicketLink {
 #[serde(deny_unknown_fields)]
 pub struct Gaps {
     #[serde(default)]
+    pub progress: Vec<Progress>,
+    #[serde(default)]
     pub gap: Vec<Gap>,
+}
+
+/// How far one kind of work has got.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Progress {
+    /// `conversion`, `msc-review`, `ticket-correlation`, ...
+    pub kind: String,
+    /// The implementation it is for, if it is per implementation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementation: Option<String>,
+    pub done: u32,
+    pub total: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]

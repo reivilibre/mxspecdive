@@ -192,7 +192,13 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
     }
 
     gaps.sort();
-    store.write_toml(PATH, &Gaps { gap: gaps })?;
+    store.write_toml(
+        PATH,
+        &Gaps {
+            progress: Vec::new(),
+            gap: gaps,
+        },
+    )?;
     store.commit(&[PATH], "gaps: refresh")?;
     Ok(())
 }

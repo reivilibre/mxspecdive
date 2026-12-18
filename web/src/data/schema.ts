@@ -376,6 +376,7 @@ export interface Gap {
 /** Everything still missing, generated deterministically each run. */
 export interface Gaps {
   gap?: Gap[];
+  progress?: Progress[];
 }
 
 /** A point in an implementation's history. */
@@ -456,6 +457,16 @@ export interface Overlay {
    * changes are against too.
    */
   requires_hash?: string;
+}
+
+/** How far one kind of work has got. */
+export interface Progress {
+  done: number;
+  /** The implementation it is for, if it is per implementation. */
+  implementation?: string;
+  /** `conversion`, `msc-review`, `ticket-correlation`, ... */
+  kind: string;
+  total: number;
 }
 
 /**
