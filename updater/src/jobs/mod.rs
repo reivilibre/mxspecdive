@@ -169,6 +169,52 @@ impl Job {
     }
 }
 
+/// The data repo paths a job writes, or reads from jobs that write them:
+/// jobs whose claims overlap don't run at the same time. Agent memory is
+/// merged rather than claimed (see `memory::collect`).
+pub fn claims(job: &Job, requires: &crate::stack::Requires) -> Vec<String> {
+    match &job.subject {
+        Subject::Msc(meta) => {
+            let mut out = vec![crate::msc::dir(meta.number)];
+            // A conversion's patch goes on top of those it builds on.
+            if job.profile == Profile::SpecConversion {
+                out.extend(
+                    crate::stack::order(requires, meta.number)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(crate::msc::dir),
+                );
+            }
+            out
+        }
+        // Inside the MSC's directory, so not alongside its conversion (whose
+        // overlay audits read). Audits commit the implementation's whole
+        // divergence directory.
+        Subject::MscImplementation(meta, implementation) => vec![
+            divergence::support_path(meta.number, implementation),
+            format!("divergence/{implementation}"),
+        ],
+        Subject::Ticket(rel) => vec![rel.clone()],
+        Subject::Document(_, files) => files.clone(),
+        Subject::Area(area) => vec![area.dir()],
+        Subject::AreaImplementation(area, implementation) => vec![
+            spec_audit::support_path(area, implementation),
+            format!("divergence/{implementation}"),
+        ],
+    }
+}
+
+/// Whether two jobs' claims overlap: a path, or one inside the other.
+pub fn conflicts(a: &[String], b: &[String]) -> bool {
+    let within = |inner: &str, outer: &str| {
+        inner
+            .strip_prefix(outer)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    a.iter()
+        .any(|x| b.iter().any(|y| within(x, y) || within(y, x)))
+}
+
 /// The inputs every profile shares.
 pub fn base_inputs(profile: Profile, model: &str) -> BTreeMap<String, String> {
     BTreeMap::from([
