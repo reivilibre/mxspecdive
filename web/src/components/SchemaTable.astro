@@ -1,12 +1,21 @@
 ---
 // A schema as a table of its properties, with what MSCs propose for each
-// property and markers for notes anchored to it. Maps of objects (rooms by
+// property (and their unstable names for new ones) and markers for notes
+// anchored to it. Maps of objects (rooms by
 // ID) get tables of their own after it, which their rows link to.
 import type { JsonSchema } from "../data/openapi.ts";
-import { noteAnchor, type NumberedNote, type Proposed, type SchemaChange } from "../data/site.ts";
+import {
+  noteAnchor,
+  type BlockView,
+  type NumberedNote,
+  type Proposed,
+  type SchemaChange,
+  type UnstableView,
+} from "../data/site.ts";
 import { headingId } from "../lib/markdown.ts";
-import { appliesTo, constraints, mapTypes, rows, typeLabel } from "../lib/schema.ts";
+import { appliesTo, constraints, isWording, mapTypes, rowFor, rows, typeLabel } from "../lib/schema.ts";
 import ChangeSummary from "./ChangeSummary.astro";
+import MscBlock from "./MscBlock.astro";
 import MscPill from "./MscPill.astro";
 import NoteMarker from "./NoteMarker.astro";
 import Prose from "./Prose.astro";
@@ -19,11 +28,14 @@ interface Props {
   /** Unique on the page: the start of the IDs of the map tables. */
   id: string;
   changes?: Proposed<SchemaChange>[];
+  /** Blocks anywhere in the operation or event; those under `pointer` show. */
+  blocks?: BlockView[];
+  unstable?: UnstableView[];
   notes?: NumberedNote[];
   rewriteHref?: ((href: string) => string) | undefined;
 }
 
-const { schema, pointer, id, changes = [], notes = [], rewriteHref } = Astro.props;
+const { schema, pointer, id, changes = [], blocks = [], unstable = [], notes = [], rewriteHref } = Astro.props;
 const seen = new Map<string, number>();
 const types = mapTypes(schema, pointer, changes).map((t) => {
   const base = `${id}-${headingId(t.title)}`;
@@ -36,6 +48,22 @@ const tables = [
   ...types,
 ].map((t) => ({ ...t, rows: rows(t.schema, t.pointer, changes) }));
 const typeAt = (rowPointer: string) => types.find((t) => t.from === rowPointer);
+// Each block goes on the row it's about, or before the table it's in.
+const blockRows = new Map<BlockView, string | undefined>();
+for (const block of blocks) {
+  const { anchor } = block.change;
+  if (anchor.kind !== "schema") {
+    continue;
+  }
+  const table = tables
+    .filter((t) => anchor.pointer.startsWith(`${t.pointer}/`))
+    .sort((a, b) => b.pointer.length - a.pointer.length)[0];
+  if (table !== undefined) {
+    blockRows.set(block, rowFor(anchor.pointer, table.rows.map((r) => r.pointer)) ?? `table:${table.pointer}`);
+  }
+}
+const blocksAt = (at: string) => blocks.filter((b) => blockRows.get(b) === at);
+const unstableAt = (rowPointer: string) => unstable.filter((u) => u.pointer === rowPointer);
 
 function notesAt(rowPointer: string): NumberedNote[] {
   return notes.filter(({ note }) => {
@@ -59,6 +87,7 @@ function notesAt(rowPointer: string): NumberedNote[] {
         {table.title !== undefined && table.schema.description && (
           <Prose markdown={table.schema.description} rewriteHref={rewriteHref} />
         )}
+        {blocksAt(`table:${table.pointer}`).map((b) => <MscBlock block={b} rewriteHref={rewriteHref} />)}
         {table.rows.length === 0 ? (
           <p>
             {own ? <a href={`#${own.id}`}>{label}</a> : label}
@@ -80,6 +109,7 @@ function notesAt(rowPointer: string): NumberedNote[] {
                   const here = changes.filter(
                     (c) =>
                       appliesTo(c.change.anchor.pointer, row.pointer) &&
+                      !isWording(c.change.anchor.pointer) &&
                       !(row.addedBy !== undefined && c.change.anchor.pointer === row.pointer),
                   );
                   const added = row.schema["x-addedInMatrixVersion"];
@@ -88,7 +118,19 @@ function notesAt(rowPointer: string): NumberedNote[] {
                   return (
                     <tr class:list={[`depth-${row.depth}`, { added: row.addedBy !== undefined }]}>
                       <td>
-                        <code>{row.path}</code>
+                        {unstableAt(row.pointer).length === 0 ? (
+                          <code>{row.path}</code>
+                        ) : (
+                          <span class="unstable-name">
+                            <del title="Not yet: only once the MSC is accepted"><code>{row.path}</code></del>
+                            {unstableAt(row.pointer).map((u) => (
+                              <>
+                                {" "}
+                                <code>{u.name}</code> <MscPill number={u.msc} />
+                              </>
+                            ))}
+                          </span>
+                        )}
                         {row.required && (
                           <span class="required" title="Required">
                             {" "}*<span class="visually-hidden"> (required)</span>
@@ -113,6 +155,7 @@ function notesAt(rowPointer: string): NumberedNote[] {
                             <ChangeSummary proposed={c} at={row.pointer} />
                           </p>
                         ))}
+                        {blocksAt(row.pointer).map((b) => <MscBlock block={b} rewriteHref={rewriteHref} />)}
                       </td>
                     </tr>
                   );

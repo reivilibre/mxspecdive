@@ -513,8 +513,9 @@ blockquote {
   font-style: normal;
 }
 
-/* The spec's note, warning and rationale boxes. */
-blockquote.box {
+/* The spec's note, warning and rationale boxes, and MSCs' blocks. */
+blockquote.box,
+aside.box {
   --box: var(--advice);
   margin-block: var(--space-5);
   padding: var(--space-3) var(--space-4);
@@ -528,6 +529,10 @@ blockquote.box {
   }
   &[data-box="rationale"] {
     --box: var(--muted-foreground);
+  }
+  &.msc-block {
+    --box: var(--msc);
+    margin-block: var(--space-3);
   }
   > p:first-child {
     margin-block-end: var(--space-1);
@@ -899,27 +904,9 @@ ol.notes {
   }
 }
 
-/* Proposed changes to prose. */
-.proposal {
-  margin-block: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-inline-start: 3px solid var(--msc);
-  background: color-mix(in srgb, var(--msc) 6%, transparent);
-
-  > header {
-    font-size: var(--text-7);
-    color: var(--muted-foreground);
-  }
-  ins {
-    text-decoration: none;
-  }
-  ins > :first-child,
-  del > :first-child {
-    margin-top: var(--space-1);
-  }
-  del {
-    color: var(--muted-foreground);
-  }
+/* Unstable names of what MSCs add, beside the stable name. */
+.unstable-name del {
+  color: var(--muted-foreground);
 }
 
 /* Endpoint and schema views. */

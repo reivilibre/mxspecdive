@@ -10,7 +10,7 @@ const all = (node: DocumentNode): DocumentNode[] => [node, ...node.children.flat
 const summary = (node: DocumentNode) => {
   const areas = all(node).reduce((n, d) => n + s.keyAreas(d.key).length, 0);
   const changes = all(node).reduce(
-    (n, d) => n + s.keyAreas(d.key).reduce((m, a) => m + s.areaTextChanges(a).length, 0),
+    (n, d) => n + s.keyAreas(d.key).reduce((m, a) => m + s.areaBlocks(a).length, 0),
     0,
   );
   const groups = new Map<string, number>();

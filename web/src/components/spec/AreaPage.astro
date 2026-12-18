@@ -60,7 +60,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
       document={`spec:${area.document}`}
       offset={offset}
       notes={notes}
-      changes={s.areaTextChanges(area)}
+      blocks={s.areaBlocks(area)}
       rewriteHref={(href) => s.specHref(href, area.document)}
     />
   </article>

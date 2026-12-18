@@ -1,15 +1,15 @@
 ---
 // Markdown with things placed in it: markers for notes anchored to the
-// text, MSCs' proposed changes after the blocks they change, and the spec's
+// text, what MSCs change after the blocks they are about, and the spec's
 // shortcodes as components.
-import { noteAnchor, type NumberedNote, type Proposed, type TextChange } from "../data/site.ts";
+import { noteAnchor, type BlockView, type NumberedNote } from "../data/site.ts";
 import { placeMarkers, type Placement } from "../lib/anchors.ts";
 import { shortcodes, type Shortcode as Code } from "../lib/hugo.ts";
 import { renderMarkdown } from "../lib/markdown.ts";
 import { Tokens } from "../lib/tokens.ts";
 import NoteMarker from "./NoteMarker.astro";
 import Shortcode from "./Shortcode.astro";
-import TextProposal from "./TextProposal.astro";
+import MscBlock from "./MscBlock.astro";
 
 interface Props {
   markdown: string;
@@ -19,16 +19,16 @@ interface Props {
   /** Bytes into the document that `markdown` starts at. */
   offset?: number;
   notes?: NumberedNote[];
-  changes?: Proposed<TextChange>[];
+  blocks?: BlockView[];
   rewriteHref?: ((href: string) => string) | undefined;
 }
 
-const { markdown, document, offset = 0, notes = [], changes = [], rewriteHref } = Astro.props;
+const { markdown, document, offset = 0, notes = [], blocks = [], rewriteHref } = Astro.props;
 
 type Item =
   | { kind: "marker"; numbered: NumberedNote }
   | { kind: "shortcode"; code: Code }
-  | { kind: "change"; proposed: Proposed<TextChange> };
+  | { kind: "block"; block: BlockView };
 
 const tokens = new Tokens<Item>();
 const placements: Placement[] = [];
@@ -38,22 +38,18 @@ for (const numbered of notes) {
     placements.push({ quote: anchor, token: tokens.token({ kind: "marker", numbered }) });
   }
 }
-let leading = "";
-for (const proposed of changes) {
-  const { change } = proposed;
-  const quote = change.change === "text-inserted" ? change.after : change.anchor;
-  const token = tokens.token({ kind: "change", proposed });
-  if (quote === undefined) {
-    leading += `${token}\n\n`;
-  } else {
-    placements.push({ quote, token, block: true });
+for (const block of blocks) {
+  const { anchor } = block.change;
+  if (anchor.kind === "text") {
+    placements.push({ quote: anchor, token: tokens.token({ kind: "block", block }), block: true });
   }
 }
 const placed = placeMarkers(markdown, placements, offset);
-// Changes whose text isn't here any more still show, at the top.
+// Blocks whose text isn't here any more still show, at the top.
+let leading = "";
 for (const token of placed.unplaced) {
   const item = tokens.items[Number(token.slice(1, -1))];
-  if (item?.kind === "change") {
+  if (item?.kind === "block") {
     leading += `${token}\n\n`;
   }
 }
@@ -71,7 +67,7 @@ const segments = tokens.split(html);
     ) : segment.kind === "shortcode" ? (
       <Shortcode code={segment.code} />
     ) : (
-      <TextProposal proposed={segment.proposed} rewriteHref={rewriteHref} />
+      <MscBlock block={segment.block} rewriteHref={rewriteHref} />
     ),
   )
 }

@@ -2,6 +2,7 @@
 import type { GetStaticPaths } from "astro";
 
 import Inline from "../../components/Inline.astro";
+import MscBlock from "../../components/MscBlock.astro";
 import MscPill from "../../components/MscPill.astro";
 import NoteList from "../../components/NoteList.astro";
 import Prose from "../../components/Prose.astro";
@@ -9,6 +10,7 @@ import SchemaTable from "../../components/SchemaTable.astro";
 import VersionPill from "../../components/VersionPill.astro";
 import { numbered, site, type EventPage } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
+import { isWording } from "../../lib/schema.ts";
 
 export const getStaticPaths = (() =>
   [...site().eventPages.values()].map((page) => ({
@@ -24,11 +26,35 @@ const { page } = Astro.props;
 const s = site();
 const rewriteHref = (href: string) => s.specHref(href, "");
 const pageNotes = numbered(page.notes, "type-");
+// An event type only MSCs propose goes by its unstable names until then.
+const proposedOnly = page.variants.every((v) => v.addedBy !== undefined);
+const typeNames = page.variants.flatMap((v) => v.unstable.filter((u) => u.pointer === ""));
+const unstableTypes = typeNames.filter((u, i) => typeNames.findIndex((x) => x.name === u.name && x.msc === u.msc) === i);
 ---
 
 <Base title={page.eventType}>
   <p class="eyebrow"><a href="/event/">Event</a></p>
-  <h1 class="path"><code>{page.eventType}</code></h1>
+  <h1 class="path">
+    {proposedOnly && unstableTypes.length > 0 ? (
+      <del title="Not yet: only once the MSC is accepted"><code>{page.eventType}</code></del>
+    ) : (
+      <code>{page.eventType}</code>
+    )}
+  </h1>
+  {
+    unstableTypes.length > 0 && (
+      <p>
+        {proposedOnly ? "As" : "Also as"}{" "}
+        {unstableTypes.map((u, i) => (
+          <>
+            {i > 0 && ", "}
+            <code>{u.name}</code> <MscPill number={u.msc} />
+            {i === unstableTypes.length - 1 && "."}
+          </>
+        ))}
+      </p>
+    )
+  }
   {
     page.areas.length > 0 && (
       <p>
@@ -78,7 +104,19 @@ const pageNotes = numbered(page.notes, "type-");
             {added !== undefined && <VersionPill version={added} />}
           </p>
           {v.schema.description && <Prose markdown={v.schema.description} rewriteHref={rewriteHref} />}
-          <SchemaTable schema={v.schema} pointer="" id={v.name} changes={v.changes} notes={notes} rewriteHref={rewriteHref} />
+          {v.blocks
+            .filter((b) => b.change.anchor.kind === "schema" && b.change.anchor.pointer === "")
+            .map((b) => <MscBlock block={b} rewriteHref={rewriteHref} />)}
+          <SchemaTable
+            schema={v.schema}
+            pointer=""
+            id={v.name}
+            changes={v.changes.filter((c) => !isWording(c.change.anchor.pointer))}
+            blocks={v.blocks}
+            unstable={v.unstable}
+            notes={notes}
+            rewriteHref={rewriteHref}
+          />
           <NoteList notes={notes} />
         </article>
       );

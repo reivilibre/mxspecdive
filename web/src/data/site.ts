@@ -16,10 +16,17 @@ export type SchemaChange = Extract<
   S.Change,
   { change: "schema-added" | "schema-removed" | "schema-changed" }
 >;
-export type TextChange = Extract<
-  S.Change,
-  { change: "text-inserted" | "text-removed" | "text-changed" }
->;
+/** What an MSC changes at a place, in words. */
+export type BlockView = Proposed<S.MscBlock>;
+
+/** The name implementations use meanwhile for an event type or field an
+ * MSC adds. */
+export interface UnstableView {
+  msc: number;
+  /** In the event's or endpoint's schema; `""` for the event type. */
+  pointer: string;
+  name: string;
+}
 
 /** Something an MSC proposes. */
 export interface Proposed<T> {
@@ -64,6 +71,8 @@ export interface OperationView {
   addedBy: number | undefined;
   removedBy: number[];
   changes: Proposed<SchemaChange>[];
+  blocks: BlockView[];
+  unstable: UnstableView[];
   notes: Note[];
 }
 
@@ -88,6 +97,10 @@ export interface EventView {
   addedBy: number | undefined;
   removedBy: number[];
   changes: Proposed<SchemaChange>[];
+  blocks: BlockView[];
+  unstable: UnstableView[];
+  /** As the MSC adding it says, if one does. */
+  kind: EventKind | undefined;
   notes: Note[];
 }
 
@@ -123,7 +136,10 @@ export interface Site {
   keyAreas(key: string): S.AreaEntry[];
   /** Every area, in the order of the tree. */
   areaSequence: S.AreaEntry[];
-  areaTextChanges(area: S.AreaEntry): Proposed<TextChange>[];
+  /** Blocks placed in an area's prose. */
+  areaBlocks(area: S.AreaEntry): BlockView[];
+  /** Every block an MSC gives, with where it is shown. */
+  mscBlocks(msc: Msc): { block: S.MscBlock; href: string | undefined; label: string }[];
   areaNotes(area: S.AreaEntry): Note[];
   mscNotes(msc: Msc): Note[];
   /** Low-severity ambiguities, which only the nitpicking pages show. */
@@ -161,7 +177,8 @@ export function apiSectionLabel(section: string): string {
 export function eventKindGroups(): ((typeof EVENT_KINDS)[number] & { pages: EventPage[] })[] {
   const byKind = new Map<EventKind, EventPage[]>();
   for (const page of [...site().eventPages.values()].sort((a, b) => a.eventType.localeCompare(b.eventType))) {
-    const kind = eventKind(page.eventType, page.variants[0]!.schema);
+    const first = page.variants[0]!;
+    const kind = first.kind ?? eventKind(page.eventType, first.schema);
     const list = byKind.get(kind) ?? [];
     list.push(page);
     byKind.set(kind, list);
@@ -244,6 +261,38 @@ function build(d: Data): Site {
   const overlays = included.flatMap((msc) =>
     (msc.overlay?.change ?? []).map((change) => ({ msc: msc.meta.number, change })),
   );
+
+  // What included MSCs' conversions give beyond their overlays.
+  const blocksByOperation = new Map<string, BlockView[]>();
+  const blocksByEvent = new Map<string, BlockView[]>();
+  const textBlocks: BlockView[] = [];
+  const unstableByOperation = new Map<string, UnstableView[]>();
+  const unstableByEvent = new Map<string, UnstableView[]>();
+  const eventKinds = new Map<string, EventKind>();
+  for (const msc of included) {
+    const number = msc.meta.number;
+    for (const block of msc.conversion?.block ?? []) {
+      const { anchor } = block;
+      if (anchor.kind === "text") {
+        textBlocks.push({ msc: number, change: block });
+      } else if (anchor.api !== undefined && anchor.operation_id !== undefined) {
+        push(blocksByOperation, `${anchor.api}/${anchor.operation_id}`, { msc: number, change: block });
+      } else if (anchor.event !== undefined) {
+        push(blocksByEvent, anchor.event, { msc: number, change: block });
+      }
+    }
+    for (const { anchor, unstable } of msc.conversion?.unstable ?? []) {
+      const view = { msc: number, pointer: anchor.pointer, name: unstable };
+      if (anchor.api !== undefined && anchor.operation_id !== undefined) {
+        push(unstableByOperation, `${anchor.api}/${anchor.operation_id}`, view);
+      } else if (anchor.event !== undefined) {
+        push(unstableByEvent, anchor.event, view);
+      }
+    }
+    for (const { event, kind } of msc.conversion?.event_kind ?? []) {
+      eventKinds.set(event, kind);
+    }
+  }
 
   const implementationNames = new Map(d.sources.map((s) => [s.id, s.name]));
   const implementationName = (id: string) => implementationNames.get(id) ?? id;
@@ -437,6 +486,8 @@ function build(d: Data): Site {
         addedBy: undefined,
         removedBy: removedOperations.get(key) ?? [],
         changes: changesByOperation.get(key) ?? [],
+        blocks: blocksByOperation.get(key) ?? [],
+        unstable: unstableByOperation.get(key) ?? [],
         notes: notesByOperation.get(key) ?? [],
       },
       entry.section,
@@ -460,6 +511,8 @@ function build(d: Data): Site {
         addedBy: msc,
         removedBy: [],
         changes: [],
+        blocks: blocksByOperation.get(`${change.api}/${change.operation_id}`) ?? [],
+        unstable: unstableByOperation.get(`${change.api}/${change.operation_id}`) ?? [],
         notes: notesByOperation.get(`${change.api}/${change.operation_id}`) ?? [],
       },
       section ?? "other",
@@ -526,6 +579,9 @@ function build(d: Data): Site {
       addedBy: undefined,
       removedBy: removedEvents.get(entry.name) ?? [],
       changes: changesByEvent.get(entry.name) ?? [],
+      blocks: blocksByEvent.get(entry.name) ?? [],
+      unstable: unstableByEvent.get(entry.name) ?? [],
+      kind: undefined,
       notes: notesByEvent.get(entry.name) ?? [],
     });
   }
@@ -542,6 +598,9 @@ function build(d: Data): Site {
       addedBy: msc,
       removedBy: [],
       changes: [],
+      blocks: blocksByEvent.get(change.event) ?? [],
+      unstable: unstableByEvent.get(change.event) ?? [],
+      kind: eventKinds.get(change.event),
       notes: notesByEvent.get(change.event) ?? [],
     });
   }
@@ -553,33 +612,22 @@ function build(d: Data): Site {
     );
   }
 
-  // Text changes, by area.
-  const textChangesByArea = new Map<string, Proposed<TextChange>[]>();
-  for (const { msc, change } of overlays) {
-    let document: string;
-    let offset: number | undefined;
-    let heading: string | undefined;
-    switch (change.change) {
-      case "text-inserted":
-        document = change.document;
-        offset = change.after?.start;
-        heading = change.heading;
-        break;
-      case "text-removed":
-      case "text-changed":
-        document = change.anchor.document;
-        offset = change.anchor.start;
-        break;
-      default:
-        continue;
+  // Blocks in prose, by area.
+  const blocksByArea = new Map<string, BlockView[]>();
+  const blockArea = new Map<S.MscBlock, S.AreaEntry>();
+  for (const view of textBlocks) {
+    const { anchor } = view.change;
+    if (anchor.kind !== "text") {
+      continue;
     }
-    const path = document.replace(/^spec:/, "");
+    const path = anchor.document.replace(/^spec:/, "");
     const area =
-      (offset !== undefined ? areaAt(path, offset) : undefined) ??
-      areasByDocument.get(path)?.find((a) => a.heading === heading) ??
+      areaAt(path, anchor.start) ??
+      areasByDocument.get(path)?.find((a) => a.heading === anchor.heading) ??
       areasByDocument.get(path)?.[0];
     if (area !== undefined) {
-      push(textChangesByArea, area.id, { msc, change: change as TextChange });
+      push(blocksByArea, area.id, view);
+      blockArea.set(view.change, area);
     }
   }
 
@@ -706,7 +754,36 @@ function build(d: Data): Site {
     },
     keyAreas: (key) => areasByKey.get(key) ?? [],
     areaSequence,
-    areaTextChanges: (area) => textChangesByArea.get(area.id) ?? [],
+    areaBlocks: (area) => blocksByArea.get(area.id) ?? [],
+    mscBlocks: (msc) =>
+      (msc.conversion?.block ?? []).map((block) => {
+        const { anchor } = block;
+        if (anchor.kind === "text") {
+          const area = blockArea.get(block);
+          return {
+            block,
+            href: area && areaRoute(area),
+            label: area?.title ?? anchor.document.replace(/^spec:/, ""),
+          };
+        }
+        if (anchor.event !== undefined) {
+          const eventType = anchor.event.split("$")[0]!;
+          return {
+            block,
+            href: eventPages.has(eventType) ? `/event/${eventType}/#${anchor.event}` : undefined,
+            label: `\`${anchor.event}\``,
+          };
+        }
+        const key = `${anchor.api}/${anchor.operation_id}`;
+        const view = [...endpointPages.values()]
+          .flatMap((p) => p.operations)
+          .find((o) => `${o.api}/${o.operationId}` === key);
+        return {
+          block,
+          href: operationRoutes.get(key),
+          label: view === undefined ? `\`${key}\`` : `${view.method} \`${view.path}\``,
+        };
+      }),
     areaNotes: (area) => notesByArea.get(area.id) ?? [],
     mscNotes: (msc) => notesByMsc.get(msc.meta.number) ?? [],
     nitpicks,

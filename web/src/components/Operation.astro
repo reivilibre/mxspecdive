@@ -1,10 +1,11 @@
 ---
 // One endpoint (method and path): from the base spec or proposed by an MSC,
 // with everything MSCs propose for it and every note about it.
-import { escapePointer } from "../lib/schema.ts";
-import { numbered, site, type OperationView } from "../data/site.ts";
+import { escapePointer, isWording } from "../lib/schema.ts";
+import { numbered, site, type BlockView, type OperationView } from "../data/site.ts";
 import ChangeSummary from "./ChangeSummary.astro";
 import Inline from "./Inline.astro";
+import MscBlock from "./MscBlock.astro";
 import MscPill from "./MscPill.astro";
 import NoteList from "./NoteList.astro";
 import Prose from "./Prose.astro";
@@ -22,8 +23,21 @@ const prefix = `${view.method.toLowerCase()}-${view.addedBy ?? "spec"}-`;
 const notes = numbered(view.notes, prefix);
 const rewriteHref = (href: string) => s.specHref(href, "");
 const id = `${view.method.toLowerCase()}${view.addedBy === undefined ? "" : `-msc${view.addedBy}`}`;
+// Rewordings are left to MSCs' blocks, which say what changes in words.
+const changes = view.changes.filter((c) => !isWording(c.change.anchor.pointer));
 // Changes to the operation itself (not to a parameter or schema).
-const topLevel = view.changes.filter((c) => !/^\/(parameters|requestBody|responses)\//.test(c.change.anchor.pointer));
+const topLevel = changes.filter((c) => !/^\/(parameters|requestBody|responses)\//.test(c.change.anchor.pointer));
+const pointerOf = (b: BlockView) => (b.change.anchor.kind === "schema" ? b.change.anchor.pointer : "");
+const within = (b: BlockView, prefix: string) => pointerOf(b) === prefix || pointerOf(b).startsWith(`${prefix}/`);
+// Blocks about the endpoint as a whole; the rest go where they're about.
+const topBlocks = view.blocks.filter((b) => !/^\/(parameters|requestBody|responses)\//.test(pointerOf(b)));
+/** Blocks under `prefix` but not in the schemas under it, which place their own. */
+const looseBlocks = (prefix: string, schemas: string[]) =>
+  view.blocks.filter((b) => within(b, prefix) && !schemas.some((p) => pointerOf(b).startsWith(`${p}/`)));
+const schemaPointers = (prefix: string, content: Record<string, { schema?: unknown }> | undefined) =>
+  Object.entries(content ?? {})
+    .filter(([, media]) => media.schema !== undefined)
+    .map(([type]) => `${prefix}/content/${escapePointer(type)}/schema`);
 const parameterGroups = ["path", "query", "header"].map((where) => ({
   where,
   parameters: (o.parameters ?? []).map((p, i) => ({ p, i })).filter(({ p }) => p.in === where),
@@ -78,6 +92,7 @@ const STATUS_TEXT: Record<string, string> = {
     )
   }
   {o.description && <Prose markdown={o.description} rewriteHref={rewriteHref} />}
+  {topBlocks.map((b) => <MscBlock block={b} rewriteHref={rewriteHref} />)}
 
   {
     parameterGroups.map(
@@ -99,7 +114,21 @@ const STATUS_TEXT: Record<string, string> = {
                   {parameters.map(({ p, i }) => (
                     <tr>
                       <td>
-                        <code>{p.name}</code>
+                        {view.unstable.some((u) => u.pointer === `/parameters/${i}`) ? (
+                          <span class="unstable-name">
+                            <del title="Not yet: only once the MSC is accepted"><code>{p.name}</code></del>
+                            {view.unstable
+                              .filter((u) => u.pointer === `/parameters/${i}`)
+                              .map((u) => (
+                                <>
+                                  {" "}
+                                  <code>{u.name}</code> <MscPill number={u.msc} />
+                                </>
+                              ))}
+                          </span>
+                        ) : (
+                          <code>{p.name}</code>
+                        )}
                         {p.required === true && <span class="required" title="Required"> *</span>}
                       </td>
                       <td>
@@ -107,13 +136,16 @@ const STATUS_TEXT: Record<string, string> = {
                       </td>
                       <td class="description">
                         {p.description && <Prose markdown={p.description} rewriteHref={rewriteHref} />}
-                        {view.changes
-                          .filter((c) => c.change.anchor.pointer.startsWith(`/parameters/${i}`))
+                        {changes
+                          .filter((c) => c.change.anchor.pointer.startsWith(`/parameters/${i}/`) || c.change.anchor.pointer === `/parameters/${i}`)
                           .map((c) => (
                             <p>
                               <ChangeSummary proposed={c} at={`/parameters/${i}`} />
                             </p>
                           ))}
+                        {view.blocks
+                          .filter((b) => within(b, `/parameters/${i}`))
+                          .map((b) => <MscBlock block={b} rewriteHref={rewriteHref} />)}
                       </td>
                     </tr>
                   ))}
@@ -126,18 +158,24 @@ const STATUS_TEXT: Record<string, string> = {
   }
 
   {
-    Object.entries(o.requestBody?.content ?? {}).map(([type, media]) => (
+    Object.entries(o.requestBody?.content ?? {}).map(([type, media], i) => (
       <section>
         <h3>
           Request body <span class="lede">({type})</span>
         </h3>
         {media.schema?.description && <Prose markdown={media.schema.description} rewriteHref={rewriteHref} />}
+        {i === 0 &&
+          looseBlocks("/requestBody", schemaPointers("/requestBody", o.requestBody?.content)).map((b) => (
+            <MscBlock block={b} rewriteHref={rewriteHref} />
+          ))}
         {media.schema && (
           <SchemaTable
             schema={media.schema}
             pointer={`/requestBody/content/${escapePointer(type)}/schema`}
             id={`${id}-request`}
-            changes={view.changes}
+            changes={changes}
+            blocks={view.blocks}
+            unstable={view.unstable}
             notes={notes}
             rewriteHref={rewriteHref}
           />
@@ -162,6 +200,9 @@ const STATUS_TEXT: Record<string, string> = {
               <code>{status}</code> {STATUS_TEXT[status] && <span class="lede">{STATUS_TEXT[status]}</span>}
             </h4>
             {response.description && <Prose markdown={response.description} rewriteHref={rewriteHref} />}
+            {looseBlocks(`/responses/${escapePointer(status)}`, schemaPointers(`/responses/${escapePointer(status)}`, response.content)).map(
+              (b) => <MscBlock block={b} rewriteHref={rewriteHref} />,
+            )}
             {Object.entries(response.content ?? {}).map(([type, media]) => {
               const example = media.example ?? Object.values(media.examples ?? {})[0]?.value;
               return (
@@ -174,7 +215,9 @@ const STATUS_TEXT: Record<string, string> = {
                       schema={media.schema}
                       pointer={`/responses/${escapePointer(status)}/content/${escapePointer(type)}/schema`}
                       id={`${id}-${status}`}
-                      changes={view.changes}
+                      changes={changes}
+                      blocks={view.blocks}
+                      unstable={view.unstable}
                       notes={notes}
                       rewriteHref={rewriteHref}
                     />
@@ -191,21 +234,6 @@ const STATUS_TEXT: Record<string, string> = {
           </section>
         ))}
       </section>
-    )
-  }
-
-  {
-    view.changes.length > 0 && (
-      <details>
-        <summary>All {view.changes.length} proposed change{view.changes.length === 1 ? "" : "s"}</summary>
-        <ul class="change-list">
-          {view.changes.map((c) => (
-            <li>
-              <code>{c.change.anchor.pointer || "/"}</code>: <ChangeSummary proposed={c} at={c.change.anchor.pointer} />
-            </li>
-          ))}
-        </ul>
-      </details>
     )
   }
 

@@ -22,7 +22,7 @@ const label = (group: string | undefined) =>
 <ol class="area-list">
   {
     areas.map((a) => {
-      const changes = s.areaTextChanges(a).length;
+      const changes = s.areaBlocks(a).length;
       const notes = s.areaNotes(a).length;
       return (
         <li>
