@@ -65,3 +65,10 @@ test("lists the documents a document includes", () => {
 test("strips empty front matter", () => {
   assert.deepEqual(stripFrontMatter("---\n---\nText.\n"), { title: undefined, weight: undefined, body: "Text.\n" });
 });
+
+test("reads unquoted shortcode arguments", () => {
+  assert.deepEqual(run("{{% added-in v=10 %}} {{% changed-in v=3 %}}").codes, [
+    { kind: "added-in", version: "10" },
+    { kind: "changed-in", version: "3" },
+  ]);
+});
