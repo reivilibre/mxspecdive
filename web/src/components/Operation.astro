@@ -65,7 +65,6 @@ const STATUS_TEXT: Record<string, string> = {
     {view.entry?.added_in !== undefined && <VersionPill version={view.entry.added_in} />}
     {(view.entry?.changed_in ?? []).map((v) => <VersionPill version={v} changed />)}
     {authenticated ? <span class="pill">requires authentication</span> : <span class="pill">no authentication</span>}
-    <span class="pill" title="API and operation ID">{view.api}/{view.operationId}</span>
   </p>
   {
     topLevel.length > 0 && (
