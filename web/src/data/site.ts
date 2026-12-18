@@ -181,6 +181,11 @@ export function pageHref(route: string): string {
   return route.endsWith("/") ? route : `${route}/`;
 }
 
+/** Whether a document is only ever included in others: `rooms/fragments/…`. */
+export function isFragment(document: string): boolean {
+  return /\/fragments\//.test(document);
+}
+
 /** `client-server-api/modules/receipts` for its markdown file. */
 export function documentKey(document: string): string {
   const key = document
@@ -244,8 +249,10 @@ function build(d: Data): Site {
   }
   const areaRoute = (area: S.AreaEntry) => `/spec/${area.id.replace("#", "/")}/`;
   const areasByKey = new Map([...areasByDocument].map(([document, areas]) => [documentKey(document), areas]));
+  // Room version fragments only make sense where room versions include
+  // them, so they're left out of the tree (and so of the pager).
   const specTree = documentTree(
-    [...areasByDocument].map(([document, areas]) => {
+    [...areasByDocument].filter(([document]) => !isFragment(document)).map(([document, areas]) => {
       const { title, weight } = stripFrontMatter(d.specDocument(document) ?? "");
       return { key: documentKey(document), title: title ?? areas[0]!.title, weight };
     }),

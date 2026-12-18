@@ -37,8 +37,8 @@ if (area.start === 0) {
   }
 }
 const index = s.areaSequence.indexOf(area);
-const previous = s.areaSequence[index - 1];
-const next = s.areaSequence[index + 1];
+const previous = index === -1 ? undefined : s.areaSequence[index - 1];
+const next = index === -1 ? undefined : s.areaSequence[index + 1];
 const notes = numbered(s.areaNotes(area), "");
 const support = s.data.areaReviews.get(area.id)?.support ?? [];
 const endpoints = (area.endpoints ?? []).flatMap((key) => {
