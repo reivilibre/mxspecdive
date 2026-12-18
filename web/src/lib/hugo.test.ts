@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { shortcodes, stripFrontMatter, type Shortcode } from "./hugo.ts";
+import { includes, shortcodes, stripFrontMatter, type Shortcode } from "./hugo.ts";
 
 function run(text: string): { out: string; codes: Shortcode[] } {
   const codes: Shortcode[] = [];
@@ -48,4 +48,16 @@ test("tokenises inline and block shortcodes", () => {
 test("keeps unknown shortcodes as placeholders", () => {
   const { codes } = run('{{% diagram name="dag" alt="A DAG" %}}');
   assert.deepEqual(codes, [{ kind: "other", name: "diagram", args: { name: "dag", alt: "A DAG" } }]);
+});
+
+test("lists the documents a document includes", () => {
+  const text = [
+    '{{% cs-module name="Instant Messaging" filename="instant_messaging" %}}',
+    '{{< rver-fragment name="v1-auth-rules" >}}',
+    '{{% added-in v="1.2" %}}',
+  ].join("\n");
+  assert.deepEqual(includes(text), [
+    "content/client-server-api/modules/instant_messaging.md",
+    "content/rooms/fragments/v1-auth-rules.md",
+  ]);
 });
