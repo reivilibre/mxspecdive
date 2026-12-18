@@ -208,12 +208,16 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
         );
     }
 
+    let (mut placed, mut anchors) = (0, 0);
     for rel in anchored_files(store)? {
-        let mut orphans = 0;
+        let (mut orphans, mut here) = (0, 0);
         for_each_anchor(store, &rel, |anchor| {
             orphans += usize::from(anchor.orphaned);
+            here += 1;
             false
         })?;
+        anchors += here;
+        placed += here - orphans;
         if orphans > 0 {
             gap(
                 rel,
@@ -222,6 +226,8 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
             );
         }
     }
+
+    progress.push(progress_of("anchor-placement", None, placed, anchors));
 
     gaps.sort();
     store.write_toml(
