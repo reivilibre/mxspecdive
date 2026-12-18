@@ -137,6 +137,23 @@ export interface Site {
 const SPEC_SITE = "https://spec.matrix.org/unstable";
 
 /** A link to a route's page: pages are directories, so links end in `/`. */
+const API_SECTIONS: Record<string, string> = {
+  app: "Application service",
+  client: "Client-server",
+  federation: "Server-server",
+  identity: "Identity service",
+  key: "Server keys",
+  media: "Media",
+  policy: "Policy server",
+  push: "Push gateway",
+  "well-known": "Well-known URIs",
+};
+
+/** What an API section (`client`, `federation`) is called. */
+export function apiSectionLabel(section: string): string {
+  return API_SECTIONS[section] ?? section;
+}
+
 /** A spec document's page. */
 export function documentRoute(key: string): string {
   return `/spec/${key}/`;

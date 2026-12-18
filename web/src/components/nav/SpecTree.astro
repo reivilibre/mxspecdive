@@ -1,0 +1,51 @@
+---
+// The spec's documents as list items, opened out along the way to the
+// current page.
+import { documentRoute, site } from "../../data/site.ts";
+import type { DocumentNode } from "../../lib/spectree.ts";
+import Inline from "../Inline.astro";
+
+interface Props {
+  nodes: DocumentNode[];
+  /** The documents leading to the current page, outermost first. */
+  open: string[];
+  /** The current page's area, if it is one. */
+  areaId: string | undefined;
+}
+
+const { nodes, open, areaId } = Astro.props;
+const s = site();
+const current = open.at(-1);
+const groupLabel = (group: string) => group[0]!.toUpperCase() + group.slice(1).replace(/[-_/]/g, " ");
+---
+
+{
+  nodes.map((node, i) => {
+      const isOpen = open.includes(node.key);
+      const areas = node.key === current ? s.keyAreas(node.key) : [];
+      const newGroup = node.group !== undefined && node.group !== nodes[i - 1]?.group;
+      return (
+        <>
+          {newGroup && <li class="group">{groupLabel(node.group!)}</li>}
+          <li class:list={{ open: isOpen }}>
+            <a href={documentRoute(node.key)} aria-current={node.key === current && areaId === undefined ? "page" : undefined}>
+              <Inline text={node.title} />
+            </a>
+            {isOpen && (areas.length > 1 || node.children.length > 0) && (
+              <ul>
+                {areas.length > 1 &&
+                  areas.map((a) => (
+                    <li class="area">
+                      <a href={s.areaRoute(a)} aria-current={a.id === areaId ? "page" : undefined}>
+                        <Inline text={a.title} />
+                      </a>
+                    </li>
+                  ))}
+                {node.children.length > 0 && <Astro.self nodes={node.children} open={open} areaId={areaId} />}
+              </ul>
+            )}
+          </li>
+        </>
+      );
+  })
+}

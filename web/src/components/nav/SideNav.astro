@@ -1,0 +1,112 @@
+---
+// The sidebar: what's in the part of the site the current page is in.
+import { apiSectionLabel, documentKey, pageHref, site } from "../../data/site.ts";
+import Inline from "../Inline.astro";
+import SpecTree from "./SpecTree.astro";
+
+const s = site();
+const path = Astro.url.pathname.replace(/\/?$/, "/");
+const part = /^\/(spec|api|event|msc)\//.exec(path)?.[1];
+
+// Spec: the document (and area) the page is.
+const area = part === "spec" ? s.data.areas.find((a) => s.areaRoute(a) === path) : undefined;
+const key = area ? documentKey(area.document) : part === "spec" ? path.replace(/^\/spec\/|\/$/g, "") : undefined;
+const open = key === undefined ? [] : s.documentAncestors(key).map((n) => n.key);
+
+// API: the endpoints of the section the page is in.
+const endpoint = part === "api" ? (s.endpointPages.get(path) ?? s.endpointPages.get(path.slice(0, -1))) : undefined;
+const sections = [...new Set([...s.endpointPages.values()].map((p) => p.section))].sort();
+const endpoints = [...s.endpointPages.values()]
+  .filter((p) => p.section === endpoint?.section)
+  .map((p) => ({ page: p, short: p.path.replace(/^\/_matrix\/[^/]+(\/(v\d+|r\d+))?/, "") || "/" }))
+  .sort((a, b) => a.short.localeCompare(b.short));
+
+const events = part === "event" ? [...s.eventPages.keys()].sort() : [];
+const mscs = part === "msc" ? s.mscs.filter((m) => m.meta.included) : [];
+---
+
+{
+  part !== undefined && (
+    <nav class="sidenav" id="sidenav" aria-label="Contents">
+      {part === "spec" && (
+        <>
+          <p class="sidenav-title">
+            <a href="/spec/" aria-current={path === "/spec/" ? "page" : undefined}>Specification</a>
+          </p>
+          <ul>
+            <SpecTree nodes={s.specTree} open={open} areaId={area?.id} />
+          </ul>
+        </>
+      )}
+      {part === "api" && (
+        <>
+          <p class="sidenav-title">
+            <a href="/api/" aria-current={path === "/api/" ? "page" : undefined}>API</a>
+          </p>
+          <ul>
+            {sections.map((section) => (
+              <li class:list={{ open: section === endpoint?.section }}>
+                <a href={`/api/#${section}`}>{apiSectionLabel(section)}</a>
+                {section === endpoint?.section && (
+                  <ul class="endpoints">
+                    {endpoints.flatMap(({ page, short }) =>
+                      page.operations.map((o) => (
+                        <li>
+                          <a
+                            href={pageHref(page.route)}
+                            aria-current={page === endpoint ? "page" : undefined}
+                          >
+                            <span class="method" data-method={o.method}>
+                              {o.method}
+                            </span>
+                            <code set:html={short.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} />
+                          </a>
+                        </li>
+                      )),
+                    )}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {part === "event" && (
+        <>
+          <p class="sidenav-title">
+            <a href="/event/" aria-current={path === "/event/" ? "page" : undefined}>Events</a>
+          </p>
+          <ul>
+            {events.map((t) => (
+              <li>
+                <a href={`/event/${t}/`} aria-current={path === `/event/${t}/` ? "page" : undefined}>
+                  <code>{t}</code>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {part === "msc" && (
+        <>
+          <p class="sidenav-title">
+            <a href="/msc/" aria-current={path === "/msc/" ? "page" : undefined}>MSCs</a>
+          </p>
+          <ul>
+            {mscs.map((m) => (
+              <li>
+                <a href={`/msc/${m.meta.number}/`} aria-current={path.startsWith(`/msc/${m.meta.number}/`) ? "page" : undefined}>
+                  <span class="msc-number">MSC{m.meta.number}</span>{" "}
+                  <Inline text={m.meta.title.replace(/^\[?WIP\]?\s*/i, "").replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "")} />
+                </a>
+              </li>
+            ))}
+            <li>
+              <a href="/msc/#not-included">Not included…</a>
+            </li>
+          </ul>
+        </>
+      )}
+    </nav>
+  )
+}
