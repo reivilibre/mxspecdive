@@ -21,3 +21,13 @@
 - PR #4379 is stored as "MSC 0": its proposal file is the template
   (`0000-proposal-template.md`), so the number falls back to 0. Pull requests
   whose number comes out as 0 should probably be skipped.
+- The site doesn't render an MSC's prose changes (`text-inserted`,
+  `text-changed`, `text-removed` in `overlay.toml`) anywhere yet; only schema
+  and endpoint changes show. Documents an MSC adds outright have nowhere to go
+  even once they do: MSC4603's conversion writes a whole
+  `content/rooms/v13.md`, which needs a page of its own (proposed, like
+  MSC-only endpoints).
+- Conversions number new room versions themselves (MSC4603 became v13), so
+  two MSCs could both claim the same number. A placeholder version
+  (`vNext`/`vFuture`) per MSC, numbered only when the MSC is merged, would
+  avoid that.
