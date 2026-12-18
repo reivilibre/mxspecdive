@@ -1,6 +1,6 @@
 ---
 import EndpointLink from "../../components/EndpointLink.astro";
-import { site, type EndpointPage } from "../../data/site.ts";
+import { apiSectionLabel, site, type EndpointPage } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
 
 const s = site();
@@ -22,8 +22,10 @@ for (const page of [...s.endpointPages.values()].sort((a, b) => a.path.localeCom
   {
     [...bySection].map(([section, pages]) => (
       <section>
-        <h2 id={section}>{section}</h2>
-        <ul class="plain">
+        <h2 id={section}>
+          {apiSectionLabel(section)} <span class="lede">{pages.reduce((n, p) => n + p.operations.length, 0)}</span>
+        </h2>
+        <ul class="plain endpoint-list">
           {pages.flatMap((p) =>
             p.operations.map((o) => (
               <li>

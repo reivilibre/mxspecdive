@@ -97,7 +97,7 @@ const asked = `/${Astro.params.route}`;
         This short form could mean any of these endpoints. Link to the endpoint itself: short forms may
         come to mean more endpoints as the spec grows.
       </p>
-      <ul class="plain">
+      <ul class="plain endpoint-list">
         {choices.flatMap((c) =>
           c.operations.map((o) => (
             <li>

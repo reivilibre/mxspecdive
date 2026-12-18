@@ -847,6 +847,40 @@ ol.notes {
   }
 }
 
+/* Lists of endpoints: method and path, then what the endpoint does. */
+.endpoint-list {
+  > li {
+    margin: 0;
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .endpoint {
+    display: inline-flex;
+    gap: var(--space-3);
+    align-items: baseline;
+    text-decoration: none;
+    &:hover code {
+      text-decoration: underline;
+    }
+  }
+  .endpoint .method {
+    flex: none;
+    width: 3.75rem;
+    text-align: center;
+  }
+  .endpoint code {
+    padding: 0;
+    background: none;
+    font-size: var(--text-7);
+  }
+  .summary {
+    display: block;
+    margin-inline-start: calc(3.75rem + var(--space-3));
+    color: var(--muted-foreground);
+    font-size: var(--text-7);
+  }
+}
+
 table.schema {
   width: 100%;
   table-layout: fixed;

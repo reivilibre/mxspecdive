@@ -44,7 +44,7 @@ const included = code.kind === "include" ? s.documentAreas(code.document)[0] : u
 {code.kind === "changed-in" && <VersionPill version={code.version} changed />}
 {
   code.kind === "http-api" && (
-    <ul class="plain endpoints">
+    <ul class="plain endpoint-list">
       {operations.map((o) => (
         <li>
           <EndpointLink operation={o} />

@@ -11,7 +11,10 @@ const { operation: o } = Astro.props;
 const summary = o.entry?.summary ?? o.operation.summary;
 ---
 
-<a href={pageHref(o.route)}><span class="method" data-method={o.method}>{o.method}</span> <code>{o.path}</code></a>
+<a class="endpoint" href={pageHref(o.route)}
+  ><span class="method" data-method={o.method}>{o.method}</span>
+  <code set:html={o.path.replace(/[&<>]/g, "").replace(/\//g, "/<wbr>")} /></a
+>
 {o.addedBy !== undefined && <MscPill number={o.addedBy} />}
 {(o.entry?.deprecated === true || o.operation.deprecated === true) && <span class="pill deprecated">deprecated</span>}
-{summary && <span class="lede"> — <Inline text={summary} /></span>}
+{summary && <span class="summary"><Inline text={summary} /></span>}
