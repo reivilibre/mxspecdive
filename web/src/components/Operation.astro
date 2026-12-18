@@ -30,6 +30,27 @@ const parameterGroups = ["path", "query", "header"].map((where) => ({
 }));
 const authenticated = (o.security ?? []).some((r) => Object.keys(r).length > 0);
 const json = (value: unknown) => JSON.stringify(value, null, 2);
+const STATUS_TEXT: Record<string, string> = {
+  "200": "OK",
+  "201": "Created",
+  "202": "Accepted",
+  "204": "No content",
+  "302": "Found",
+  "307": "Temporary redirect",
+  "308": "Permanent redirect",
+  "400": "Bad request",
+  "401": "Unauthorised",
+  "403": "Forbidden",
+  "404": "Not found",
+  "405": "Method not allowed",
+  "409": "Conflict",
+  "413": "Content too large",
+  "415": "Unsupported media type",
+  "429": "Too many requests",
+  "500": "Internal server error",
+  "502": "Bad gateway",
+  "504": "Gateway timeout",
+};
 ---
 
 <article class:list={["operation", { proposed: view.addedBy !== undefined }]} id={id}>
@@ -135,9 +156,10 @@ const json = (value: unknown) => JSON.stringify(value, null, 2);
         <h3>Responses</h3>
         {Object.entries(o.responses ?? {}).map(([status, response]) => (
           <section>
-            <h4>
-              <code>{status}</code> {response.description && <span class="lede">{response.description.split("\n")[0]}</span>}
+            <h4 class="status">
+              <code>{status}</code> {STATUS_TEXT[status] && <span class="lede">{STATUS_TEXT[status]}</span>}
             </h4>
+            {response.description && <Markdown text={response.description} rewriteHref={rewriteHref} />}
             {Object.entries(response.content ?? {}).map(([type, media]) => {
               const example = media.example ?? Object.values(media.examples ?? {})[0]?.value;
               return (
