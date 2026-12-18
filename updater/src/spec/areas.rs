@@ -381,6 +381,15 @@ mod tests {
         assert_eq!(areas[0].id, "client-server-api#legacy-login");
         assert_eq!(areas[0].title, "Login");
     }
+
+    #[test]
+    fn titles_decode_entities() {
+        let text = "## Homeserver -&gt; AS\n\nB.\n".to_owned();
+        let spec = spec(&[("content/application-service-api.md", text)]);
+        let areas = areas(&spec);
+        assert_eq!(areas[0].id, "application-service-api#homeserver---as");
+        assert_eq!(areas[0].title, "Homeserver -> AS");
+    }
 }
 
 #[cfg(test)]

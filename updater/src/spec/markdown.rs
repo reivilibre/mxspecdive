@@ -228,6 +228,14 @@ mod tests {
     }
 
     #[test]
+    fn heading_ids_decode_entities() {
+        assert_eq!(
+            heading_id("### Homeserver -&gt; Application Service API"),
+            "homeserver---application-service-api"
+        );
+    }
+
+    #[test]
     fn heading_at_offset() {
         let offset = DOC.find("Limit").unwrap();
         assert_eq!(heading_at(DOC, offset).as_deref(), Some("room-names"));
