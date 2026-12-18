@@ -19,7 +19,7 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
 
 <header>
   <h1>MSC{meta.number}: {title}</h1>
-  <p class="pills">
+  <p class="pills" data-pagefind-ignore>
     <span class:list={["pill", { ok: meta.state === "merged", removed: meta.state === "closed" }]}>{meta.state}</span>
     {fcp.map((l) => <span class="pill warn">{l.replace(/-/g, " ")}</span>)}
     {
@@ -32,10 +32,10 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
       )
     }
   </p>
-  <p class="lede">
+  <p class="lede" data-pagefind-ignore>
     By <Avatar login={meta.author} />{meta.author} · opened {meta.created_at.slice(0, 10)} · updated {meta.updated_at.slice(0, 10)}
   </p>
-  <nav class="tabs" aria-label="MSC">
+  <nav class="tabs" aria-label="MSC" data-pagefind-ignore>
     <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>
     <a href={`/msc/${meta.number}/changes/`} aria-current={current === "changes" ? "page" : undefined}>Changes</a>
     <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}

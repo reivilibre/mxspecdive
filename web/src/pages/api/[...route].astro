@@ -39,7 +39,7 @@ const proposedOnly = page !== undefined && page.operations.every((o) => o.addedB
 {
   page !== undefined && (
     <Base title={page.path} description={page.operations[0]?.operation.summary}>
-      <p class="eyebrow">
+      <p class="eyebrow" data-pagefind-ignore>
         <a href={`/api/#${page.section}`}>{apiSectionLabel(page.section)} API</a>
         {page.version && <> · {page.version}</>}
       </p>

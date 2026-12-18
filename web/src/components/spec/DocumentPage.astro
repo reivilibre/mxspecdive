@@ -22,7 +22,7 @@ const source = document && `https://github.com/matrix-org/matrix-spec/blob/${s.d
   <h1><Inline text={node.title} /></h1>
   {
     source && (
-      <p class="lede">
+      <p class="lede" data-pagefind-ignore>
         From <a href={source}><code>{document}</code></a>.
       </p>
     )

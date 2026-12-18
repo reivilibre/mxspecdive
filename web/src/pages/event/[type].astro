@@ -33,7 +33,7 @@ const unstableTypes = typeNames.filter((u, i) => typeNames.findIndex((x) => x.na
 ---
 
 <Base title={page.eventType}>
-  <p class="eyebrow"><a href="/event/">Event</a></p>
+  <p class="eyebrow" data-pagefind-ignore><a href="/event/">Event</a></p>
   <h1 class="path">
     {proposedOnly && unstableTypes.length > 0 ? (
       <del title="Not yet: only once the MSC is accepted"><code>{page.eventType}</code></del>

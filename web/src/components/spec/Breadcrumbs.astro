@@ -14,7 +14,7 @@ const ancestors = site().documentAncestors(documentKey);
 const above = isDocument ? ancestors.slice(0, -1) : ancestors;
 ---
 
-<nav aria-label="Breadcrumbs" class="breadcrumbs">
+<nav aria-label="Breadcrumbs" class="breadcrumbs" data-pagefind-ignore>
   <ol>
     <li><a href="/spec/">Spec</a></li>
     {
