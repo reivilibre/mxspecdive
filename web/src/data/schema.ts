@@ -207,6 +207,8 @@ export interface Conversion {
    * conversions of `requires` have been applied.
    */
   base_commit: string;
+  /** What the MSC changes, in words, at the places it changes them. */
+  block?: MscBlock[];
   /**
    * The agent needs MSCs in `requires` that weren't applied yet, so
    * `conversion.patch` (if any) is left over from an earlier conversion.
@@ -222,6 +224,8 @@ export interface Conversion {
    * `conversion.patch` holds only this MSC's own changes.
    */
   requires?: number[];
+  /** Unstable names for the events and fields the MSC adds. */
+  unstable?: UnstableName[];
 }
 
 /** LLM output: whether a ticket matters, and where. */
@@ -381,6 +385,20 @@ export interface Mentions {
   events?: string[];
   /** MSC numbers. */
   mscs?: number[];
+}
+
+/**
+ * What an MSC changes at one place in the spec: its prose, or an endpoint's
+ * or event's schema. Shown as a block there.
+ */
+export interface MscBlock {
+  /**
+   * A quote from the base spec's prose, or a place in a schema (as in the
+   * spec with the MSC applied; `""` for a whole endpoint or event).
+   */
+  anchor: Anchor;
+  /** Markdown. */
+  text: string;
 }
 
 export interface MscMeta {
@@ -619,4 +637,18 @@ export interface TicketLink {
   operation_id?: string;
   /** Why it is relevant there (plain text). */
   reason: string;
+}
+
+/**
+ * The name implementations use for an event type or field an MSC adds,
+ * while the MSC is in review.
+ */
+export interface UnstableName {
+  /**
+   * The event (pointer `""` for its event type) or field, in the spec
+   * with the MSC applied.
+   */
+  anchor: SchemaAnchor;
+  /** `org.matrix.msc1234.example`. */
+  unstable: string;
 }

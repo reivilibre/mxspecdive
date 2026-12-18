@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::anchor::{Anchor, TextAnchor};
+use crate::anchor::{Anchor, SchemaAnchor, TextAnchor};
 use crate::spec::diff::Change;
 
 /// What a derived file was made from. A file is stale when the hashes of its
@@ -276,9 +276,39 @@ pub struct Conversion {
     /// the endpoint's page.
     #[serde(default)]
     pub alias: Vec<EndpointAlias>,
+    /// Unstable names for the events and fields the MSC adds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unstable: Vec<UnstableName>,
+    /// What the MSC changes, in words, at the places it changes them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub block: Vec<MscBlock>,
     /// Notes from the conversion about what didn't fit the spec's format.
     #[serde(default)]
     pub notes: Vec<String>,
+}
+
+/// What an MSC changes at one place in the spec: its prose, or an endpoint's
+/// or event's schema. Shown as a block there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MscBlock {
+    /// A quote from the base spec's prose, or a place in a schema (as in the
+    /// spec with the MSC applied; `""` for a whole endpoint or event).
+    pub anchor: Anchor,
+    /// Markdown.
+    pub text: String,
+}
+
+/// The name implementations use for an event type or field an MSC adds,
+/// while the MSC is in review.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UnstableName {
+    /// The event (pointer `""` for its event type) or field, in the spec
+    /// with the MSC applied.
+    pub anchor: SchemaAnchor,
+    /// `org.matrix.msc1234.example`.
+    pub unstable: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]

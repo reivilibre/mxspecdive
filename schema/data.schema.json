@@ -599,6 +599,13 @@
           "description": "The matrix-spec commit `conversion.patch` applies to, once the\nconversions of `requires` have been applied.",
           "type": "string"
         },
+        "block": {
+          "description": "What the MSC changes, in words, at the places it changes them.",
+          "items": {
+            "$ref": "#/$defs/MscBlock"
+          },
+          "type": "array"
+        },
         "blocked": {
           "description": "The agent needs MSCs in `requires` that weren't applied yet, so\n`conversion.patch` (if any) is left over from an earlier conversion.",
           "type": "boolean"
@@ -624,6 +631,13 @@
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "type": "array"
+        },
+        "unstable": {
+          "description": "Unstable names for the events and fields the MSC adds.",
+          "items": {
+            "$ref": "#/$defs/UnstableName"
           },
           "type": "array"
         }
@@ -1052,6 +1066,25 @@
           "type": "array"
         }
       },
+      "type": "object"
+    },
+    "MscBlock": {
+      "additionalProperties": false,
+      "description": "What an MSC changes at one place in the spec: its prose, or an endpoint's\nor event's schema. Shown as a block there.",
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/Anchor",
+          "description": "A quote from the base spec's prose, or a place in a schema (as in the\nspec with the MSC applied; `\"\"` for a whole endpoint or event)."
+        },
+        "text": {
+          "description": "Markdown.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor",
+        "text"
+      ],
       "type": "object"
     },
     "MscMeta": {
@@ -1680,6 +1713,25 @@
       },
       "required": [
         "reason"
+      ],
+      "type": "object"
+    },
+    "UnstableName": {
+      "additionalProperties": false,
+      "description": "The name implementations use for an event type or field an MSC adds,\nwhile the MSC is in review.",
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/SchemaAnchor",
+          "description": "The event (pointer `\"\"` for its event type) or field, in the spec\nwith the MSC applied."
+        },
+        "unstable": {
+          "description": "`org.matrix.msc1234.example`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor",
+        "unstable"
       ],
       "type": "object"
     }

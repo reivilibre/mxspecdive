@@ -242,6 +242,8 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         requires: direct,
         blocked: false,
         alias: aliases(number, &overlay.change, agent.alias),
+        unstable: Vec::new(),
+        block: Vec::new(),
         notes: agent.notes,
     };
     ctx.store.write_text(&patch_path(number), &patch)?;
@@ -317,6 +319,8 @@ fn block(
         requires: requires.into_iter().collect(),
         blocked: true,
         alias: Vec::new(),
+        unstable: Vec::new(),
+        block: Vec::new(),
         notes: agent.notes,
     };
     ctx.store
