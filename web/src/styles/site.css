@@ -1179,3 +1179,16 @@ ul.gap-subjects {
     margin-inline-start: 0;
   }
 }
+
+/* An MSC's blocks, listed with where they show. */
+.msc-block-list > li {
+  margin-block-end: var(--space-5);
+  padding-inline-start: var(--space-4);
+  border-inline-start: 3px solid var(--msc);
+
+  > .note-meta {
+    margin-block-end: var(--space-1);
+    font-size: var(--text-7);
+    color: var(--muted-foreground);
+  }
+}

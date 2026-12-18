@@ -1,0 +1,158 @@
+---
+// What an included MSC changes in the spec, as its conversion worked out:
+// the schema changes, and what it says changes in words.
+import type { GetStaticPaths } from "astro";
+
+import Inline from "../../../components/Inline.astro";
+import Markdown from "../../../components/Markdown.astro";
+import MscHeader from "../../../components/MscHeader.astro";
+import type { Msc } from "../../../data/load.ts";
+import { pageHref, site } from "../../../data/site.ts";
+import Base from "../../../layouts/Base.astro";
+import { isWording } from "../../../lib/schema.ts";
+
+export const getStaticPaths = (() =>
+  site().mscs.map((msc) => ({
+    params: { number: String(msc.meta.number) },
+    props: { msc },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  msc: Msc;
+}
+
+const { msc } = Astro.props;
+const s = site();
+const n = msc.meta.number;
+const { conversion } = msc;
+const changes = msc.meta.included ? (msc.overlay?.change ?? []) : [];
+const blocks = msc.meta.included ? s.mscBlocks(msc) : [];
+
+const endpoints = changes.flatMap((c) => (c.change === "endpoint-added" ? [c] : []));
+const removed = changes.flatMap((c) => (c.change === "endpoint-removed" || c.change === "event-removed" ? [c] : []));
+const events = changes.flatMap((c) => (c.change === "event-added" ? [c] : []));
+const kinds = new Map((conversion?.event_kind ?? []).map((k) => [k.event, k.kind.replace(/-/g, " ")]));
+const unstable = new Map(
+  (conversion?.unstable ?? []).filter((u) => u.anchor.pointer === "").map((u) => [u.anchor.event, u.unstable]),
+);
+const schemaTargets = new Map<string, { href: string | undefined; count: number }>();
+for (const c of changes) {
+  if (
+    (c.change === "schema-added" || c.change === "schema-removed" || c.change === "schema-changed") &&
+    !isWording(c.anchor.pointer)
+  ) {
+    const { api, operation_id, event } = c.anchor;
+    const label = event ?? `${api}/${operation_id}`;
+    const href = event !== undefined ? s.eventHref(event) : s.endpointHref(api ?? "", operation_id ?? "");
+    const entry = schemaTargets.get(label) ?? { href, count: 0 };
+    entry.count++;
+    schemaTargets.set(label, entry);
+  }
+}
+const nothing = endpoints.length + events.length + removed.length + schemaTargets.size + blocks.length === 0;
+---
+
+<Base title={`MSC${n} changes`} description={msc.meta.title}>
+  <MscHeader msc={msc} current="changes" />
+  {
+    !msc.meta.included ? (
+      <p class="lede">Not included, so it hasn't been worked into the spec.</p>
+    ) : conversion === undefined ? (
+      <p class="lede">Not worked into the spec yet.</p>
+    ) : conversion.blocked === true ? (
+      <p class="lede">
+        Waiting for {(conversion.requires ?? []).map((r) => `MSC${r}`).join(", ")}, which it builds on, to be
+        worked into the spec first.
+      </p>
+    ) : nothing ? (
+      <p class="lede">Its conversion found nothing it changes in the spec.</p>
+    ) : (
+      <p class="lede">
+        Worked out by converting the MSC into the spec's format. Each change also shows on the pages it affects.
+      </p>
+    )
+  }
+  {
+    (endpoints.length > 0 || events.length > 0 || removed.length > 0 || schemaTargets.size > 0) && (
+      <section>
+        <h2>Schemas</h2>
+        <ul>
+          {endpoints.map((c) => (
+            <li>
+              New endpoint{" "}
+              <a href={pageHref(c.route)}>
+                <span class="method" data-method={c.method}>{c.method}</span> <code>{c.path}</code>
+              </a>
+            </li>
+          ))}
+          {events.map((c) => (
+            <li>
+              New {kinds.has(c.event) && `${kinds.get(c.event)} `}event{" "}
+              <a href={s.eventHref(c.event)}><code>{c.event}</code></a>
+              {unstable.has(c.event) && (
+                <>
+                  {" "}
+                  (meanwhile <code>{unstable.get(c.event)}</code>)
+                </>
+              )}
+            </li>
+          ))}
+          {removed.map((c) => (
+            <li>
+              Removes{" "}
+              {c.change === "endpoint-removed" ? (
+                <>
+                  <span class="method" data-method={c.method}>{c.method}</span> <code>{c.path}</code>
+                </>
+              ) : (
+                <code>{c.event}</code>
+              )}
+            </li>
+          ))}
+          {[...schemaTargets].map(([label, { href, count }]) => (
+            <li>
+              {count} schema change{count === 1 ? "" : "s"} to{" "}
+              {href ? (
+                <a href={href}>
+                  <code>{label}</code>
+                </a>
+              ) : (
+                <code>{label}</code>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+  {
+    blocks.length > 0 && (
+      <section>
+        <h2>In words</h2>
+        <ul class="plain msc-block-list">
+          {blocks.map(({ block, href, label }) => (
+            <li>
+              <p class="note-meta">
+                At {href ? <a href={href}><Inline text={label} /></a> : <Inline text={label} />}
+              </p>
+              <Markdown text={block.text} rewriteHref={(h) => s.specHref(h, "")} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+  {
+    (conversion?.notes ?? []).length > 0 && (
+      <section>
+        <h2>Conversion notes</h2>
+        <p class="lede">What didn't fit the spec's format, as noted by the LLM that converted it.</p>
+        <ul>
+          {conversion!.notes!.map((note) => (
+            <li>{note}</li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+</Base>

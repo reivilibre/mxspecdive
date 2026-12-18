@@ -5,7 +5,7 @@ import Avatar from "./Avatar.astro";
 
 interface Props {
   msc: Msc;
-  current: "text" | "support" | "nitpicks";
+  current: "text" | "changes" | "support" | "nitpicks";
 }
 
 const { msc, current } = Astro.props;
@@ -36,6 +36,7 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
   </p>
   <nav class="tabs" aria-label="MSC">
     <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>
+    <a href={`/msc/${meta.number}/changes/`} aria-current={current === "changes" ? "page" : undefined}>Changes</a>
     <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}
       >Implementation support</a
     >
