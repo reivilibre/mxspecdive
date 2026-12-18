@@ -10,7 +10,8 @@
     "check": "astro check",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "dev": "astro dev",
-    "build": "astro build && pagefind --site dist"
+    "avatars": "node scripts/avatars.ts",
+    "build": "node scripts/avatars.ts && astro build && pagefind --site dist"
   },
   "dependencies": {
     "@knadh/oat": "1.1.0",
@@ -23,6 +24,7 @@
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
+    "sharp": "0.35.6",
     "smol-toml": "1.9.1",
     "unified": "11.0.5"
   },
