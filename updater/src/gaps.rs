@@ -5,7 +5,9 @@
 use anyhow::Result;
 
 use crate::config::Config;
+use crate::git::head_commit;
 use crate::jobs::FAILURES;
+use crate::jobs::divergence::{mentioned_mscs, support_path};
 use crate::model::{Ambiguities, Conversion, Failures, Gap, Gaps};
 use crate::msc;
 use crate::overlay::conversion_path;
@@ -28,7 +30,8 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
 
     let requires = stack::load(store)?;
     let current = stack::current(store, &requires, spec_commit)?;
-    for meta in msc::included(store)? {
+    let included = msc::included(store)?;
+    for meta in &included {
         let subject = msc::dir(meta.number);
         if meta.text_hash.is_none() {
             gap(
@@ -101,6 +104,28 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
                         ambiguity.title.clone(),
                     );
                 }
+            }
+        }
+    }
+
+    // Implementations are only audited against the MSCs their code mentions.
+    for implementation in &config.implementations {
+        let checkout = store.path(&implementation.source.path);
+        let Ok(commit) = head_commit(&checkout) else {
+            continue;
+        };
+        let mentioned = mentioned_mscs(&checkout, &commit);
+        for meta in included
+            .iter()
+            .filter(|m| m.text_hash.is_some() && mentioned.contains(&m.number))
+        {
+            let support = support_path(meta.number, &implementation.id);
+            if !store.exists(&support) {
+                gap(
+                    support.trim_end_matches(".toml").to_owned(),
+                    "msc-not-audited",
+                    format!("{} mentions it; not audited yet", implementation.name),
+                );
             }
         }
     }

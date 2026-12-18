@@ -78,7 +78,7 @@ impl AgentDivergence {
 }
 
 /// MSC numbers mentioned anywhere in an implementation's code at `commit`.
-fn mentioned_mscs(checkout: &Path, commit: &str) -> BTreeSet<u32> {
+pub fn mentioned_mscs(checkout: &Path, commit: &str) -> BTreeSet<u32> {
     let Some(output) = git_ok(
         checkout,
         &[
