@@ -1,17 +1,10 @@
 ---
-// A spec area: its prose, with what MSCs propose for it and every note
-// about it.
+// Every spec area's page.
 import type { GetStaticPaths } from "astro";
 
-import Inline from "../../components/Inline.astro";
-import NoteList from "../../components/NoteList.astro";
-import Prose from "../../components/Prose.astro";
-import SupportTable from "../../components/SupportTable.astro";
+import AreaPage from "../../components/spec/AreaPage.astro";
 import type { AreaEntry } from "../../data/schema.ts";
-import { documentKey, numbered, site } from "../../data/site.ts";
-import Base from "../../layouts/Base.astro";
-import { stripFrontMatter } from "../../lib/hugo.ts";
-import { headingSource } from "../../lib/markdown.ts";
+import { site } from "../../data/site.ts";
 
 export const getStaticPaths = (() => {
   const s = site();
@@ -24,85 +17,6 @@ export const getStaticPaths = (() => {
 interface Props {
   area: AreaEntry;
 }
-
-const { area } = Astro.props;
-const s = site();
-const document = s.data.specDocument(area.document) ?? "";
-let text = Buffer.from(document).subarray(area.start, area.end).toString();
-let offset = area.start;
-if (area.start === 0) {
-  const { body } = stripFrontMatter(text);
-  offset += Buffer.byteLength(text) - Buffer.byteLength(body);
-  text = body;
-}
-{
-  // The page's title is the area's heading (or, for an introduction, its
-  // first heading).
-  const match = /^\s*#{1,6} +([^\n]*)\n?/.exec(text);
-  if (match !== null && (area.heading !== undefined || headingSource(match[1]!).title === area.title)) {
-    offset += Buffer.byteLength(match[0]);
-    text = text.slice(match[0].length);
-  }
-}
-const siblings = s.documentAreas(area.document);
-const index = siblings.indexOf(area);
-const previous = siblings[index - 1];
-const next = siblings[index + 1];
-const notes = numbered(s.areaNotes(area), "");
-const support = s.data.areaReviews.get(area.id)?.support ?? [];
-const endpoints = (area.endpoints ?? []).flatMap((key) => {
-  const [api, operationId] = key.split("/");
-  const href = s.endpointHref(api!, operationId!);
-  const entry = s.data.endpoints.find((e) => e.api === api && e.operation_id === operationId);
-  return href && entry ? [{ href, entry }] : [];
-});
 ---
 
-<Base title={area.title}>
-  <nav aria-label="Breadcrumbs" class="lede">
-    <a href="/spec/">Spec</a> / <a href={s.areaRoute(siblings[0]!)}>{documentKey(area.document)}</a>
-  </nav>
-  <h1 id={area.heading}><Inline text={area.title} /></h1>
-  <article class="prose">
-    <Prose
-      markdown={text}
-      document={`spec:${area.document}`}
-      offset={offset}
-      notes={notes}
-      changes={s.areaTextChanges(area)}
-      rewriteHref={(href) => s.specHref(href, area.document)}
-    />
-  </article>
-  {
-    endpoints.length > 0 && (
-      <section>
-        <h2>Endpoints here</h2>
-        <ul class="plain">
-          {endpoints.map(({ href, entry }) => (
-            <li>
-              <a href={href}>
-                <span class="method">{entry.method}</span> <code>{entry.path}</code>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )
-  }
-  {
-    support.length > 0 && (
-      <section>
-        <h2>Implementation adherence</h2>
-        <SupportTable support={support} />
-      </section>
-    )
-  }
-  <NoteList notes={notes} />
-  <nav aria-label="Areas" class="pager">
-    <p>
-      {previous && <a href={s.areaRoute(previous)} rel="prev">← <Inline text={previous.title} /></a>}
-      {previous && next && " · "}
-      {next && <a href={s.areaRoute(next)} rel="next"><Inline text={next.title} /> →</a>}
-    </p>
-  </nav>
-</Base>
+<AreaPage area={Astro.props.area} />
