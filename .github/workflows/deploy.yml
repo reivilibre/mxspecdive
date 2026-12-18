@@ -57,7 +57,10 @@ jobs:
           MSD_DATA="$GITHUB_WORKSPACE/data" npm run build
 
       - name: Pack
-        run: tar -C web/dist -cf - . | zstd -19 -T0 -o site.tar.zst
+        # The hosting endpoint expects the site under a top-level `public/`.
+        run: |
+          mv web/dist public
+          tar -cf - public | zstd -19 -T0 -o site.tar.zst
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
