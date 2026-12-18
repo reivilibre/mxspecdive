@@ -14,19 +14,19 @@ const sections = [
     href: "/spec/",
     title: "Spec",
     count: plural(s.specTree.length, "document"),
-    text: "The prose, area by area, with what MSCs propose to change in place.",
+    text: "The spec text.",
   },
   {
     href: "/api/",
     title: "API",
     count: plural(s.endpointPages.size, "endpoint"),
-    text: "Every endpoint, with its parameters, responses and proposed changes.",
+    text: "Reference for all endpoints.",
   },
   {
     href: "/event/",
     title: "Events",
     count: plural(s.eventPages.size, "event type"),
-    text: "Every event type and its content, field by field.",
+    text: "Reference for all event types.",
   },
   {
     href: "/msc/",
@@ -38,7 +38,7 @@ const sections = [
     href: "/gaps/",
     title: "Gaps",
     count: plural(s.data.gaps.length, "gap"),
-    text: "What this site's data is still missing, worked through a little every day.",
+    text: "Known issues and omissions in Matrix Spec Dive.",
   },
 ];
 ---
@@ -75,21 +75,20 @@ const sections = [
     <a href="/api/rooms/-/join/"><code>/api/rooms/-/join</code></a> lead to the endpoints they could mean.
   </p>
 
-  <h2>What the markers mean</h2>
+  <h2>Markers</h2>
   <dl class="markers">
     <dt><span class="pill msc">MSC1234</span></dt>
     <dd>Something an MSC proposes: a new endpoint, a changed field, new or reworded text.</dd>
     <dt data-note-kind="ambiguity"><span class="note-icon"><NoteIcon kind="ambiguity" /></span> Ambiguities</dt>
     <dd>
-      Gaps found by an LLM reviewing a proposal or the spec. Low-severity ones are on the
-      <a href="/nitpicks/">nitpicking page</a>.
+      Point where the spec/MSC appears to have underdefined behaviour.
     </dd>
     <dt data-note-kind="divergence"><span class="note-icon"><NoteIcon kind="divergence" /></span> Divergences</dt>
-    <dd>Where an implementation behaves differently from the spec or an MSC. They stay listed once fixed.</dd>
+    <dd>Point where an implementation appears to behave differently from the spec/MSC.</dd>
     <dt data-note-kind="ticket"><span class="note-icon"><NoteIcon kind="ticket" /></span> Tickets</dt>
-    <dd>Issues about the text they're next to.</dd>
+    <dd>Open issues about the text.</dd>
     <dt data-note-kind="thread"><span class="note-icon"><NoteIcon kind="thread" /></span> Review threads</dt>
-    <dd>Open review comments on an MSC's text.</dd>
+    <dd>Open review comments on the MSC.</dd>
   </dl>
 
   <h2>Sources</h2>
