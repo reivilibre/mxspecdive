@@ -24,7 +24,8 @@ const nav = [
   ["/gaps/", "Gaps"],
 ];
 const current = Astro.url.pathname;
-const toc = Astro.slots.has("toc");
+// A slot filled by a false condition still counts as filled.
+const toc = Astro.slots.has("toc") ? (await Astro.slots.render("toc")).trim() : "";
 ---
 
 <!doctype html>
@@ -69,16 +70,16 @@ const toc = Astro.slots.has("toc");
         </form>
       </div>
     </header>
-    <div class:list={["layout", { "has-toc": toc }]}>
+    <div class:list={["layout", { "has-toc": toc !== "" }]}>
       <SideNav />
       <main id="main" data-pagefind-body={indexed ? "" : undefined}>
         <slot />
       </main>
       {
-        toc && (
+        toc !== "" && (
           <aside class="toc" aria-label="On this page">
             <p class="toc-title">On this page</p>
-            <slot name="toc" />
+            <Fragment set:html={toc} />
           </aside>
         )
       }
