@@ -376,6 +376,15 @@ mod tests {
         let ids: Vec<String> = areas(&spec).into_iter().map(|a| a.id).collect();
         assert_eq!(ids, ["appendices#errors", "appendices#errors-1"]);
     }
+
+    #[test]
+    fn titles_lose_heading_attributes() {
+        let text = "## Login {id=\"legacy-login\"}\n\nA.\n".to_owned();
+        let spec = spec(&[("content/client-server-api/_index.md", text)]);
+        let areas = areas(&spec);
+        assert_eq!(areas[0].id, "client-server-api#legacy-login");
+        assert_eq!(areas[0].title, "Login");
+    }
 }
 
 #[cfg(test)]

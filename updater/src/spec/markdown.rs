@@ -199,6 +199,16 @@ mod tests {
     }
 
     #[test]
+    fn heading_ids_from_attributes() {
+        assert_eq!(
+            heading_id("#### Login {id=\"legacy-login\"}"),
+            "legacy-login"
+        );
+        assert_eq!(heading_id("## Hooks {#hooks .wide}"), "hooks");
+        assert_eq!(heading_id("## Sets {1, 2}"), "sets-1-2");
+    }
+
+    #[test]
     fn heading_at_offset() {
         let offset = DOC.find("Limit").unwrap();
         assert_eq!(heading_at(DOC, offset).as_deref(), Some("room-names"));
