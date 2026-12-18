@@ -9,7 +9,7 @@ const pages = [...site().eventPages.values()].sort((a, b) => a.eventType.localeC
 <Base title="Events">
   <h1>Events</h1>
   <p class="lede">Every event type in the spec, and every event type an included MSC proposes.</p>
-  <ul class="plain columns">
+  <ul class="plain columns event-list">
     {
       pages.map((p) => {
         const proposed = p.variants.every((v) => v.addedBy !== undefined) ? p.variants[0]?.addedBy : undefined;

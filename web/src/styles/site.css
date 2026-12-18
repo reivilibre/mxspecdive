@@ -248,6 +248,10 @@ main {
   .sidenav-title a[aria-current="page"] {
     background: none;
   }
+  code {
+    padding: 0;
+    background: none;
+  }
   .group {
     margin-block: var(--space-2) var(--space-1);
     padding-inline: var(--space-2);
@@ -274,7 +278,7 @@ main {
     text-align: center;
   }
   .msc-number {
-    font-family: var(--font-mono);
+    min-width: 0;
     font-size: 0.9em;
   }
 }
@@ -647,6 +651,10 @@ table.sources {
   }
 }
 
+li > .pill {
+  margin-inline-start: var(--space-2);
+}
+
 .pills {
   display: inline-flex;
   flex-wrap: wrap;
@@ -879,6 +887,42 @@ ol.notes {
     color: var(--muted-foreground);
     font-size: var(--text-7);
   }
+}
+
+.event-list {
+  columns: 15rem;
+  column-gap: var(--space-6);
+
+  li {
+    break-inside: avoid;
+  }
+  code {
+    padding: 0;
+    background: none;
+  }
+}
+
+.msc-list {
+  > li {
+    margin: 0;
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--border);
+  }
+  > li > a {
+    text-decoration: none;
+    color: var(--foreground);
+    &:hover {
+      color: var(--link);
+    }
+  }
+}
+
+.msc-number {
+  display: inline-block;
+  min-width: 5.5em;
+  font-family: var(--font-mono);
+  font-size: var(--text-7);
+  color: var(--muted-foreground);
 }
 
 table.schema {
