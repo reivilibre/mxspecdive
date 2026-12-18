@@ -45,8 +45,8 @@ function boxes(text: string): string {
 
 function parseArgs(text: string): Record<string, string> {
   const args: Record<string, string> = {};
-  for (const [, name, value] of text.matchAll(/(\w+)="([^"]*)"/g)) {
-    args[name!] = value!;
+  for (const [, name, quoted, bare] of text.matchAll(/(\w+)=(?:"([^"]*)"|([^\s"]+))/g)) {
+    args[name!] = (quoted ?? bare)!;
   }
   return args;
 }
