@@ -72,3 +72,13 @@ test("reads unquoted shortcode arguments", () => {
     { kind: "changed-in", version: "3" },
   ]);
 });
+
+test("reads included schemas", () => {
+  assert.deepEqual(
+    run('{{% definition path="api/server-server/definitions/edu" %}} {{% event-fields event_type="room_event" %}}').codes,
+    [
+      { kind: "definition", path: "api/server-server/definitions/edu" },
+      { kind: "definition", path: "event-schemas/schema/core-event-schema/room_event" },
+    ],
+  );
+});
