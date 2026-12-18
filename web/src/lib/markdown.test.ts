@@ -32,6 +32,12 @@ test("renders headings with id attributes and entities", async () => {
   assert.match(html, /<h3 id="homeserver---as">Homeserver -> AS<\/h3>/);
 });
 
+test("marks the spec's boxes so that they can be styled", async () => {
+  const html = await renderMarkdown("> **Warning**\n>\n> Careful.\n\n> **Not a box**\n");
+  assert.match(html, /<blockquote class="box" data-box="warning">\n<p><strong>Warning<\/strong><\/p>/);
+  assert.match(html, /<blockquote>\n<p><strong>Not a box/);
+});
+
 test("sanitises HTML and URLs", async () => {
   const html = await renderMarkdown(
     'Hi <script>alert(1)</script><b onclick="x()">bold</b> [x](javascript:alert(1))\n',
