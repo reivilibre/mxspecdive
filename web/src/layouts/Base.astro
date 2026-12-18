@@ -3,6 +3,7 @@ import "@knadh/oat/oat.min.css";
 import "../styles/site.css";
 
 import { site } from "../data/site.ts";
+import { plainText } from "../lib/markdown.ts";
 
 interface Props {
   title: string;
@@ -30,7 +31,7 @@ const current = Astro.url.pathname;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>{title} · Matrix Spec Dive</title>
+    <title>{plainText(title)} · Matrix Spec Dive</title>
     {description && <meta name="description" content={description} />}
   </head>
   <body>

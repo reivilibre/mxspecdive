@@ -3,6 +3,7 @@
 // about it.
 import type { GetStaticPaths } from "astro";
 
+import Inline from "../../components/Inline.astro";
 import NoteList from "../../components/NoteList.astro";
 import Prose from "../../components/Prose.astro";
 import SupportTable from "../../components/SupportTable.astro";
@@ -61,7 +62,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
   <nav aria-label="Breadcrumbs" class="lede">
     <a href="/spec/">Spec</a> / <a href={s.areaRoute(siblings[0]!)}>{documentKey(area.document)}</a>
   </nav>
-  <h1 id={area.heading}>{area.title}</h1>
+  <h1 id={area.heading}><Inline text={area.title} /></h1>
   <article class="prose">
     <Prose
       markdown={text}
@@ -99,9 +100,9 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
   <NoteList notes={notes} />
   <nav aria-label="Areas" class="pager">
     <p>
-      {previous && <a href={s.areaRoute(previous)} rel="prev">← {previous.title}</a>}
+      {previous && <a href={s.areaRoute(previous)} rel="prev">← <Inline text={previous.title} /></a>}
       {previous && next && " · "}
-      {next && <a href={s.areaRoute(next)} rel="next">{next.title} →</a>}
+      {next && <a href={s.areaRoute(next)} rel="next"><Inline text={next.title} /> →</a>}
     </p>
   </nav>
 </Base>

@@ -1,6 +1,7 @@
 ---
 import type { GetStaticPaths } from "astro";
 
+import Inline from "../../../components/Inline.astro";
 import MscHeader from "../../../components/MscHeader.astro";
 import NoteList from "../../../components/NoteList.astro";
 import Prose from "../../../components/Prose.astro";
@@ -100,7 +101,7 @@ for (const area of s.data.areas) {
             const area = s.areaById(id)!;
             return (
               <li>
-                {count} text change{count === 1 ? "" : "s"} to <a href={s.areaRoute(area)}>{area.title}</a>
+                {count} text change{count === 1 ? "" : "s"} to <a href={s.areaRoute(area)}><Inline text={area.title} /></a>
               </li>
             );
           })}

@@ -1,6 +1,7 @@
 ---
 import type { GetStaticPaths } from "astro";
 
+import Inline from "../../components/Inline.astro";
 import Markdown from "../../components/Markdown.astro";
 import MscPill from "../../components/MscPill.astro";
 import NoteList from "../../components/NoteList.astro";
@@ -34,7 +35,7 @@ const pageNotes = numbered(page.notes, "type-");
         {page.areas.map((a, i) => (
           <>
             {i > 0 && ", "}
-            <a href={s.areaRoute(a)}>{a.title}</a>
+            <a href={s.areaRoute(a)}><Inline text={a.title} /></a>
           </>
         ))}
       </p>

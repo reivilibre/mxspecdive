@@ -1,6 +1,7 @@
 ---
 import { noteSummary, site, type Note } from "../data/site.ts";
 import Advice from "./Advice.astro";
+import Inline from "./Inline.astro";
 import Markdown from "./Markdown.astro";
 import MscPill from "./MscPill.astro";
 
@@ -40,7 +41,7 @@ function shortCommit(commit: string): string {
           {"msc" in note.from && <MscPill number={note.from.msc} />}
           {"area" in note.from && (
             <a class="pill" href={s.areaRoute(note.from.area)}>
-              {note.from.area.title}
+              <Inline text={note.from.area.title} />
             </a>
           )}
         </span>

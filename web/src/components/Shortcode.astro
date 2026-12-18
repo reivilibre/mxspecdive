@@ -3,6 +3,7 @@
 import { site } from "../data/site.ts";
 import type { Shortcode } from "../lib/hugo.ts";
 import EndpointLink from "./EndpointLink.astro";
+import Inline from "./Inline.astro";
 import VersionPill from "./VersionPill.astro";
 
 interface Props {
@@ -75,7 +76,7 @@ const included = code.kind === "include" ? s.documentAreas(code.document)[0] : u
   code.kind === "include" &&
     (included ? (
       <p>
-        See <a href={s.areaRoute(included)}>{included.title}</a>.
+        See <a href={s.areaRoute(included)}><Inline text={included.title} /></a>.
       </p>
     ) : (
       <p>

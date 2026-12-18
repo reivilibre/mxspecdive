@@ -4,6 +4,7 @@
 import { escapePointer } from "../lib/schema.ts";
 import { numbered, site, type OperationView } from "../data/site.ts";
 import ChangeSummary from "./ChangeSummary.astro";
+import Inline from "./Inline.astro";
 import Markdown from "./Markdown.astro";
 import MscPill from "./MscPill.astro";
 import NoteList from "./NoteList.astro";
@@ -55,7 +56,7 @@ const json = (value: unknown) => JSON.stringify(value, null, 2);
       </ul>
     )
   }
-  {o.summary && <p><strong>{o.summary}</strong></p>}
+  {o.summary && <p><strong><Inline text={o.summary} /></strong></p>}
   {o.description && <Markdown text={o.description} rewriteHref={rewriteHref} />}
 
   {

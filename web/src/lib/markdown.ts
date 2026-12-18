@@ -50,6 +50,23 @@ function headingAttributes(text: string): { before: string; id: string | undefin
   return { before: text.slice(0, match.index).trimEnd(), id };
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** Short text (a title, a summary) as HTML, with only its code spans rendered. */
+export function inlineHtml(text: string): string {
+  return text
+    .split(/(`[^`]+`)/)
+    .map((part, i) => (i % 2 === 1 ? `<code>${escapeHtml(part.slice(1, -1))}</code>` : escapeHtml(part)))
+    .join("");
+}
+
+/** Short text without its code spans' backticks, for `<title>` and such. */
+export function plainText(text: string): string {
+  return text.replace(/`([^`]+)`/g, "$1");
+}
+
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",

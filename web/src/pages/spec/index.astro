@@ -1,4 +1,5 @@
 ---
+import Inline from "../../components/Inline.astro";
 import { documentKey, site } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
 
@@ -17,7 +18,7 @@ const documents = [...new Set(s.data.areas.map((a) => a.document))];
       const areas = s.documentAreas(document);
       return (
         <section>
-          <h2 id={documentKey(document).replace(/\//g, "-")}>{areas[0]?.title}</h2>
+          <h2 id={documentKey(document).replace(/\//g, "-")}><Inline text={areas[0]?.title ?? ""} /></h2>
           <p class="lede">
             <code>{documentKey(document)}</code>
           </p>
@@ -25,7 +26,7 @@ const documents = [...new Set(s.data.areas.map((a) => a.document))];
             <ul class="columns">
               {areas.map((a) => (
                 <li>
-                  <a href={s.areaRoute(a)}>{a.title}</a>
+                  <a href={s.areaRoute(a)}><Inline text={a.title} /></a>
                   {s.areaTextChanges(a).length > 0 && <span class="pill msc">MSC changes</span>}
                 </li>
               ))}

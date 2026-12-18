@@ -1,0 +1,11 @@
+---
+// A short piece of Markdown, such as a title or a summary, with only its
+// code spans rendered.
+import { inlineHtml } from "../lib/markdown.ts";
+
+interface Props {
+  text: string;
+}
+---
+
+<Fragment set:html={inlineHtml(Astro.props.text)} />

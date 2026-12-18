@@ -1,5 +1,6 @@
 ---
 import { pageHref, type OperationView } from "../data/site.ts";
+import Inline from "./Inline.astro";
 import MscPill from "./MscPill.astro";
 
 interface Props {
@@ -13,4 +14,4 @@ const summary = o.entry?.summary ?? o.operation.summary;
 <a href={pageHref(o.route)}><span class="method">{o.method}</span> <code>{o.path}</code></a>
 {o.addedBy !== undefined && <MscPill number={o.addedBy} />}
 {(o.entry?.deprecated === true || o.operation.deprecated === true) && <span class="pill deprecated">deprecated</span>}
-{summary && <span class="lede"> — {summary}</span>}
+{summary && <span class="lede"> — <Inline text={summary} /></span>}
