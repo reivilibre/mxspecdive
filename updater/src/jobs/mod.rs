@@ -510,6 +510,13 @@ pub fn run(ctx: &Context) -> Result<()> {
     );
     let requires = crate::stack::load(ctx.store)?;
     let mut failures: Failures = ctx.store.read_toml(FAILURES)?.unwrap_or_default();
+    if forget_unplanned(&mut failures, &jobs) {
+        ctx.store.write_toml(FAILURES, &failures)?;
+        ctx.store.commit(
+            &[FAILURES],
+            "state: forget failures of jobs no longer planned",
+        )?;
+    }
     let mut done = 0;
     let mut done_by_profile: BTreeMap<Profile, u32> = BTreeMap::new();
     let mut queue: Vec<usize> = (0..jobs.len()).collect();
@@ -627,6 +634,16 @@ pub fn run(ctx: &Context) -> Result<()> {
         jobs.len().saturating_sub(done as usize)
     );
     Ok(())
+}
+
+/// Forgets the failures of jobs that aren't planned any more: their subject
+/// is gone, they were redone some other way, or, for ticket batches, their
+/// tickets are batched differently now. Returns whether any were forgotten.
+fn forget_unplanned(failures: &mut Failures, jobs: &[Job]) -> bool {
+    let planned: std::collections::BTreeSet<String> = jobs.iter().map(Job::key).collect();
+    let before = failures.job.len();
+    failures.job.retain(|key, _| planned.contains(key));
+    failures.job.len() != before
 }
 
 /// The MSC's text, which every MSC profile needs.
