@@ -2,9 +2,9 @@
 import type { GetStaticPaths } from "astro";
 
 import Inline from "../../components/Inline.astro";
-import Markdown from "../../components/Markdown.astro";
 import MscPill from "../../components/MscPill.astro";
 import NoteList from "../../components/NoteList.astro";
+import Prose from "../../components/Prose.astro";
 import SchemaTable from "../../components/SchemaTable.astro";
 import VersionPill from "../../components/VersionPill.astro";
 import { numbered, site, type EventPage } from "../../data/site.ts";
@@ -77,7 +77,7 @@ const pageNotes = numbered(page.notes, "type-");
             {v.removedBy.map((n) => <MscPill number={n} prefix="removed by" />)}
             {added !== undefined && <VersionPill version={added} />}
           </p>
-          {v.schema.description && <Markdown text={v.schema.description} rewriteHref={rewriteHref} />}
+          {v.schema.description && <Prose markdown={v.schema.description} rewriteHref={rewriteHref} />}
           <SchemaTable schema={v.schema} pointer="" changes={v.changes} notes={notes} rewriteHref={rewriteHref} />
           <NoteList notes={notes} />
         </article>

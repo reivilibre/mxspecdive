@@ -5,9 +5,9 @@ import type { JsonSchema } from "../data/openapi.ts";
 import { noteAnchor, type NumberedNote, type Proposed, type SchemaChange } from "../data/site.ts";
 import { appliesTo, constraints, rows, typeLabel } from "../lib/schema.ts";
 import ChangeSummary from "./ChangeSummary.astro";
-import Markdown from "./Markdown.astro";
 import MscPill from "./MscPill.astro";
 import NoteMarker from "./NoteMarker.astro";
+import Prose from "./Prose.astro";
 import VersionPill from "./VersionPill.astro";
 
 interface Props {
@@ -74,7 +74,7 @@ function notesAt(rowPointer: string): NumberedNote[] {
                       {added !== undefined && <VersionPill version={added} />}
                     </p>
                   )}
-                  {row.schema.description && <Markdown text={row.schema.description} rewriteHref={rewriteHref} />}
+                  {row.schema.description && <Prose markdown={row.schema.description} rewriteHref={rewriteHref} />}
                   {constraints(row.schema).length > 0 && (
                     <p class="constraints">{constraints(row.schema).join(" · ")}</p>
                   )}

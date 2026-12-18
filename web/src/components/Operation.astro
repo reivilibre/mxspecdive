@@ -5,9 +5,9 @@ import { escapePointer } from "../lib/schema.ts";
 import { numbered, site, type OperationView } from "../data/site.ts";
 import ChangeSummary from "./ChangeSummary.astro";
 import Inline from "./Inline.astro";
-import Markdown from "./Markdown.astro";
 import MscPill from "./MscPill.astro";
 import NoteList from "./NoteList.astro";
+import Prose from "./Prose.astro";
 import SchemaTable from "./SchemaTable.astro";
 import VersionPill from "./VersionPill.astro";
 
@@ -77,7 +77,7 @@ const STATUS_TEXT: Record<string, string> = {
       </ul>
     )
   }
-  {o.description && <Markdown text={o.description} rewriteHref={rewriteHref} />}
+  {o.description && <Prose markdown={o.description} rewriteHref={rewriteHref} />}
 
   {
     parameterGroups.map(
@@ -106,7 +106,7 @@ const STATUS_TEXT: Record<string, string> = {
                         <code>{p.schema?.type ?? ""}</code>
                       </td>
                       <td class="description">
-                        {p.description && <Markdown text={p.description} rewriteHref={rewriteHref} />}
+                        {p.description && <Prose markdown={p.description} rewriteHref={rewriteHref} />}
                         {view.changes
                           .filter((c) => c.change.anchor.pointer.startsWith(`/parameters/${i}`))
                           .map((c) => (
@@ -159,7 +159,7 @@ const STATUS_TEXT: Record<string, string> = {
             <h4 class="status">
               <code>{status}</code> {STATUS_TEXT[status] && <span class="lede">{STATUS_TEXT[status]}</span>}
             </h4>
-            {response.description && <Markdown text={response.description} rewriteHref={rewriteHref} />}
+            {response.description && <Prose markdown={response.description} rewriteHref={rewriteHref} />}
             {Object.entries(response.content ?? {}).map(([type, media]) => {
               const example = media.example ?? Object.values(media.examples ?? {})[0]?.value;
               return (
