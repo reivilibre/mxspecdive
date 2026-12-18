@@ -742,17 +742,19 @@ li > .pill {
 
   > a {
     display: inline-flex;
-    vertical-align: super;
-    padding: 0 1px;
+    vertical-align: -0.15em;
+    padding: 0 2px;
+    border-radius: var(--radius-small);
     color: var(--muted-foreground);
   }
   > a:hover,
   > a:focus-visible {
     color: var(--foreground);
+    background: color-mix(in srgb, var(--note, currentColor) 12%, transparent);
   }
   svg {
-    width: 0.85em;
-    height: 0.85em;
+    width: 1.05em;
+    height: 1.05em;
   }
 
   .peek {
