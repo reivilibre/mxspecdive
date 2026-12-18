@@ -1,44 +1,52 @@
 ---
 import Inline from "../../components/Inline.astro";
-import { documentKey, site } from "../../data/site.ts";
+import { documentRoute, site } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
+import type { DocumentNode } from "../../lib/spectree.ts";
 
 const s = site();
-const documents = [...new Set(s.data.areas.map((a) => a.document))];
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const all = (node: DocumentNode): DocumentNode[] => [node, ...node.children.flatMap(all)];
+const summary = (node: DocumentNode) => {
+  const areas = all(node).reduce((n, d) => n + s.keyAreas(d.key).length, 0);
+  const changes = all(node).reduce(
+    (n, d) => n + s.keyAreas(d.key).reduce((m, a) => m + s.areaTextChanges(a).length, 0),
+    0,
+  );
+  const groups = new Map<string, number>();
+  for (const child of node.children) {
+    const label = child.group ?? "part";
+    groups.set(label, (groups.get(label) ?? 0) + 1);
+  }
+  return {
+    parts: [plural(areas, "section"), ...[...groups].map(([g, n]) => plural(n, g.replace(/s$/, "")))].join(" · "),
+    changes,
+  };
+};
 ---
 
 <Base title="Spec">
-  <h1>Spec</h1>
+  <h1>Specification</h1>
   <p class="lede">
-    The specification's prose, split into areas, with MSCs' proposed changes and notes shown in
+    The specification's prose, split into sections, with MSCs' proposed changes and notes shown in
     place.
   </p>
-  {
-    documents.map((document) => {
-      const areas = s.documentAreas(document);
-      return (
-        <section>
-          <h2 id={documentKey(document).replace(/\//g, "-")}><Inline text={areas[0]?.title ?? ""} /></h2>
-          <p class="lede">
-            <code>{documentKey(document)}</code>
-          </p>
-          {areas.length > 1 && (
-            <ul class="columns">
-              {areas.map((a) => (
-                <li>
-                  <a href={s.areaRoute(a)}><Inline text={a.title} /></a>
-                  {s.areaTextChanges(a).length > 0 && <span class="pill msc">MSC changes</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-          {areas.length === 1 && (
-            <p>
-              <a href={s.areaRoute(areas[0]!)}>Read</a>
-            </p>
-          )}
-        </section>
-      );
-    })
-  }
+  <ul class="plain cards">
+    {
+      s.specTree.map((node) => {
+        const { parts, changes } = summary(node);
+        return (
+          <li>
+            <a href={documentRoute(node.key)}>
+              <strong>
+                <Inline text={node.title} />
+              </strong>
+              <span class="text">{parts}</span>
+              {changes > 0 && <span class="pill msc">{plural(changes, "MSC change")}</span>}
+            </a>
+          </li>
+        );
+      })
+    }
+  </ul>
 </Base>
