@@ -26,7 +26,8 @@ export function stripFrontMatter(text: string): {
   return { title, weight: weight === undefined ? undefined : Number(weight), body: text.slice(match[0].length) };
 }
 
-const BOX_LABELS: Record<string, string> = {
+/** The spec's boxes (`{{% boxes/note %}}`) and their labels. */
+export const BOX_LABELS: Record<string, string> = {
   note: "Note",
   warning: "Warning",
   rationale: "Rationale",

@@ -267,7 +267,7 @@ main {
   }
   .endpoints .method {
     flex: none;
-    width: 3.6em;
+    width: 4.4em;
     text-align: center;
   }
   .msc-number {
@@ -430,6 +430,47 @@ h1.path code {
   font-size: 0.8em;
   font-weight: var(--font-semibold);
   overflow-wrap: anywhere;
+}
+
+/* Running text. */
+main {
+  h2 {
+    margin-block: var(--space-10) var(--space-4);
+    font-size: var(--text-3);
+  }
+  h3 {
+    margin-block: var(--space-8) var(--space-3);
+    font-size: var(--text-4);
+  }
+  h4 {
+    margin-block: var(--space-6) var(--space-2);
+    font-size: var(--text-5);
+  }
+  > h1 + *,
+  > .eyebrow + h1 {
+    margin-block-start: 0;
+  }
+  pre {
+    border: 1px solid var(--border);
+    font-size: var(--text-7);
+    line-height: 1.5;
+  }
+  details {
+    margin-block: var(--space-4);
+  }
+  summary {
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-7);
+  }
+  details > pre {
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+blockquote {
+  font-style: normal;
 }
 
 /* Pills: MSCs, spec and room versions, states. */
@@ -622,9 +663,13 @@ ol.notes {
 
 /* Endpoint and schema views. */
 .operation {
-  margin-block: var(--space-6);
-  padding-top: var(--space-4);
-  border-top: 2px solid var(--border);
+  margin-block: var(--space-8);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+
+  > h2 {
+    margin-block-start: var(--space-4);
+  }
 
   &.proposed {
     border-top-color: var(--msc);
@@ -665,26 +710,61 @@ ol.notes {
 
 table.schema {
   width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
   font-size: var(--text-7);
 
+  col.name {
+    width: 32%;
+  }
+  col.type {
+    width: 18%;
+  }
+  th {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+    background: var(--faint);
+    color: var(--muted-foreground);
+    font-size: var(--text-8);
+    font-weight: var(--font-semibold);
+    letter-spacing: 0.05em;
+    text-align: start;
+    text-transform: uppercase;
+  }
+  td {
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
   td,
   th {
     vertical-align: top;
   }
-  td:first-child {
-    white-space: nowrap;
+  tbody tr:hover {
+    background: var(--faint);
+  }
+  td:first-child code {
+    padding: 0;
+    background: none;
+    font-weight: var(--font-semibold);
+    overflow-wrap: anywhere;
+  }
+  td:nth-child(2) code {
+    padding: 0;
+    background: none;
+    color: var(--muted-foreground);
+    overflow-wrap: anywhere;
   }
   .depth-1 td:first-child {
     padding-inline-start: 1.5rem;
   }
   .depth-2 td:first-child {
-    padding-inline-start: 3rem;
+    padding-inline-start: 2.5rem;
   }
   .depth-3 td:first-child,
   .depth-4 td:first-child,
   .depth-5 td:first-child,
   .depth-6 td:first-child {
-    padding-inline-start: 4.5rem;
+    padding-inline-start: 3.5rem;
   }
   .required {
     color: var(--danger);
@@ -701,6 +781,11 @@ table.schema {
   .description > :last-child {
     margin-bottom: 0;
   }
+}
+
+h4.status code {
+  padding: 0;
+  background: none;
 }
 
 .change-list {
