@@ -195,6 +195,27 @@ fn argument<'a>(arguments: &'a str, name: &str) -> Option<&'a str> {
     Some(&arguments[start..start + end])
 }
 
+/// The schemas `text` includes with shortcodes (`definition`,
+/// `event-fields`), by path under `data/` without the extension.
+pub fn included_definitions(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (i, _) in text.match_indices("{{%") {
+        let Some(close) = text[i..].find("%}}") else {
+            continue;
+        };
+        let inner = text[i + 3..i + close].trim();
+        let (name, arguments) = inner.split_once(' ').unwrap_or((inner, ""));
+        let path = match name {
+            "definition" => argument(arguments, "path").map(str::to_owned),
+            "event-fields" => argument(arguments, "event_type")
+                .map(|t| format!("event-schemas/schema/core-event-schema/{t}")),
+            _ => None,
+        };
+        out.extend(path);
+    }
+    out
+}
+
 /// The endpoints and events placed by shortcodes in `text`.
 fn owned_schemas(spec: &Spec, text: &str) -> (Vec<OperationKey>, Vec<String>) {
     let mut operations = std::collections::BTreeSet::new();
