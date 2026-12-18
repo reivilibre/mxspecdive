@@ -178,6 +178,7 @@ pub fn compute(
         msc: number,
         base_commit: base_commit.to_owned(),
         patch_hash: hash_str(patch),
+        requires_hash: None,
         change: diff::diff(base, &patched),
     })
 }

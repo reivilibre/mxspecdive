@@ -590,8 +590,12 @@
           "type": "array"
         },
         "base_commit": {
-          "description": "The matrix-spec commit `conversion.patch` applies to.",
+          "description": "The matrix-spec commit `conversion.patch` applies to, once the\nconversions of `requires` have been applied.",
           "type": "string"
+        },
+        "blocked": {
+          "description": "The agent needs MSCs in `requires` that weren't applied yet, so\n`conversion.patch` (if any) is left over from an earlier conversion.",
+          "type": "boolean"
         },
         "notes": {
           "default": [],
@@ -607,6 +611,15 @@
         },
         "provenance": {
           "$ref": "#/$defs/Provenance"
+        },
+        "requires": {
+          "description": "MSCs this one builds on: their conversions are applied first, and\n`conversion.patch` holds only this MSC's own changes.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -1148,6 +1161,13 @@
         "patch_hash": {
           "description": "Hash of the `conversion.patch` the changes come from.",
           "type": "string"
+        },
+        "requires_hash": {
+          "description": "Hash of the conversions of the MSCs this one builds on, which the\nchanges are against too.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

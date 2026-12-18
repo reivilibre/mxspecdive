@@ -199,13 +199,26 @@ export interface Conversion {
    * the endpoint's page.
    */
   alias?: EndpointAlias[];
-  /** The matrix-spec commit `conversion.patch` applies to. */
+  /**
+   * The matrix-spec commit `conversion.patch` applies to, once the
+   * conversions of `requires` have been applied.
+   */
   base_commit: string;
+  /**
+   * The agent needs MSCs in `requires` that weren't applied yet, so
+   * `conversion.patch` (if any) is left over from an earlier conversion.
+   */
+  blocked?: boolean;
   /** Notes from the conversion about what didn't fit the spec's format. */
   notes?: string[];
   /** Hash of `conversion.patch`. */
   patch_hash: string;
   provenance: Provenance;
+  /**
+   * MSCs this one builds on: their conversions are applied first, and
+   * `conversion.patch` holds only this MSC's own changes.
+   */
+  requires?: number[];
 }
 
 /** LLM output: whether a ticket matters, and where. */
@@ -406,6 +419,11 @@ export interface Overlay {
   msc: number;
   /** Hash of the `conversion.patch` the changes come from. */
   patch_hash: string;
+  /**
+   * Hash of the conversions of the MSCs this one builds on, which the
+   * changes are against too.
+   */
+  requires_hash?: string;
 }
 
 /**

@@ -168,6 +168,8 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         provenance: job.provenance(&ctx.model),
         base_commit: ctx.spec_commit.clone(),
         patch_hash: hash_str(&patch),
+        requires: Vec::new(),
+        blocked: false,
         alias: aliases(number, &overlay.change, agent.alias),
         notes: agent.notes,
     };

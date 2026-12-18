@@ -259,10 +259,19 @@ pub struct Thread {
 #[serde(deny_unknown_fields)]
 pub struct Conversion {
     pub provenance: Provenance,
-    /// The matrix-spec commit `conversion.patch` applies to.
+    /// The matrix-spec commit `conversion.patch` applies to, once the
+    /// conversions of `requires` have been applied.
     pub base_commit: String,
     /// Hash of `conversion.patch`.
     pub patch_hash: String,
+    /// MSCs this one builds on: their conversions are applied first, and
+    /// `conversion.patch` holds only this MSC's own changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<u32>,
+    /// The agent needs MSCs in `requires` that weren't applied yet, so
+    /// `conversion.patch` (if any) is left over from an earlier conversion.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
     /// Unstable paths for endpoints the MSC proposes, which also resolve to
     /// the endpoint's page.
     #[serde(default)]
@@ -292,6 +301,10 @@ pub struct Overlay {
     pub base_commit: String,
     /// Hash of the `conversion.patch` the changes come from.
     pub patch_hash: String,
+    /// Hash of the conversions of the MSCs this one builds on, which the
+    /// changes are against too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_hash: Option<String>,
     #[serde(default)]
     pub change: Vec<Change>,
 }
