@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { abbreviations, canonicalRoute, classify, routeTable } from "./routes.ts";
+import { abbreviations, canonicalRoute, classify, compareMethods, routeTable } from "./routes.ts";
 
 test("classifies paths like the updater", () => {
   assert.deepEqual(classify("/_matrix/client/v3/rooms/{roomId}/join"), {
@@ -80,4 +80,15 @@ test("aliases resolve to their target through every form", () => {
     "/api/client/v5/sync",
   ]);
   assert.deepEqual([...table.get("/api/sync")!], ["/api/client/v5/sync"]);
+});
+
+test("orders methods as API docs usually do, not alphabetically", () => {
+  assert.deepEqual(["DELETE", "PUT", "GET", "OPTIONS", "PATCH", "POST"].sort(compareMethods), [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS",
+  ]);
 });
