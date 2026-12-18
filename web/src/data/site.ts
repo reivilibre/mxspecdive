@@ -17,7 +17,11 @@ export type SchemaChange = Extract<
   { change: "schema-added" | "schema-removed" | "schema-changed" }
 >;
 /** What an MSC changes at a place, in words. */
-export type BlockView = Proposed<S.MscBlock>;
+export type BlockView = Proposed<S.MscBlock> & {
+  /** The MSC added the endpoint or event, so the block is part of its
+   * description rather than a change to it. */
+  own?: boolean;
+};
 
 /** The name implementations use meanwhile for an event type or field an
  * MSC adds. */
@@ -261,6 +265,10 @@ function build(d: Data): Site {
   const overlays = included.flatMap((msc) =>
     (msc.overlay?.change ?? []).map((change) => ({ msc: msc.meta.number, change })),
   );
+
+  /** Marks the blocks of the MSC that added an endpoint or event. */
+  const ownBlocks = (blocks: BlockView[], msc: number) =>
+    blocks.map((b) => (b.msc === msc ? { ...b, own: true } : b));
 
   // What included MSCs' conversions give beyond their overlays.
   const blocksByOperation = new Map<string, BlockView[]>();
@@ -511,7 +519,7 @@ function build(d: Data): Site {
         addedBy: msc,
         removedBy: [],
         changes: [],
-        blocks: blocksByOperation.get(`${change.api}/${change.operation_id}`) ?? [],
+        blocks: ownBlocks(blocksByOperation.get(`${change.api}/${change.operation_id}`) ?? [], msc),
         unstable: unstableByOperation.get(`${change.api}/${change.operation_id}`) ?? [],
         notes: notesByOperation.get(`${change.api}/${change.operation_id}`) ?? [],
       },
@@ -598,7 +606,7 @@ function build(d: Data): Site {
       addedBy: msc,
       removedBy: [],
       changes: [],
-      blocks: blocksByEvent.get(change.event) ?? [],
+      blocks: ownBlocks(blocksByEvent.get(change.event) ?? [], msc),
       unstable: unstableByEvent.get(change.event) ?? [],
       kind: eventKinds.get(change.event),
       notes: notesByEvent.get(change.event) ?? [],

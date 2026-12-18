@@ -1,6 +1,7 @@
 ---
 // What an MSC changes at a place, in words: a box like the spec's notes,
-// labelled with the MSC.
+// labelled with the MSC. On an endpoint or event the MSC added, it is just
+// more of the description.
 import type { BlockView } from "../data/site.ts";
 import Markdown from "./Markdown.astro";
 import MscPill from "./MscPill.astro";
@@ -13,7 +14,13 @@ interface Props {
 const { block, rewriteHref } = Astro.props;
 ---
 
-<aside class="box msc-block" aria-label={`What MSC${block.msc} changes here`}>
-  <p><MscPill number={block.msc} prefix="proposed by" /></p>
-  <Markdown text={block.change.text} rewriteHref={rewriteHref} />
-</aside>
+{
+  block.own === true ? (
+    <Markdown text={block.change.text} rewriteHref={rewriteHref} />
+  ) : (
+    <aside class="box msc-block" aria-label={`What MSC${block.msc} changes here`}>
+      <p><MscPill number={block.msc} prefix="proposed by" /></p>
+      <Markdown text={block.change.text} rewriteHref={rewriteHref} />
+    </aside>
+  )
+}
