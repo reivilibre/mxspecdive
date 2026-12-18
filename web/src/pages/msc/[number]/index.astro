@@ -64,7 +64,7 @@ for (const area of s.data.areas) {
             <li>
               New endpoint{" "}
               <a href={pageHref(c.route)}>
-                <span class="method">{c.method}</span> <code>{c.path}</code>
+                <span class="method" data-method={c.method}>{c.method}</span> <code>{c.path}</code>
               </a>
             </li>
           ))}
@@ -78,7 +78,7 @@ for (const area of s.data.areas) {
               Removes{" "}
               {c.change === "endpoint-removed" ? (
                 <>
-                  <span class="method">{c.method}</span> <code>{c.path}</code>
+                  <span class="method" data-method={c.method}>{c.method}</span> <code>{c.path}</code>
                 </>
               ) : (
                 <code>{c.event}</code>

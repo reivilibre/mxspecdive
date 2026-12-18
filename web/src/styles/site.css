@@ -606,11 +606,36 @@ ol.notes {
   }
 }
 
+/* HTTP methods as small coloured badges. */
 .method {
+  --method: var(--muted-foreground);
   display: inline-block;
-  min-width: 4.5em;
+  padding: 0 0.4em;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--method) 12%, transparent);
+  color: var(--method);
   font-family: var(--font-mono);
-  font-weight: var(--font-semibold);
+  font-size: 0.75em;
+  font-weight: var(--font-bold);
+  letter-spacing: 0.02em;
+  line-height: 1.7;
+  vertical-align: 0.1em;
+
+  &[data-method="GET"] {
+    --method: light-dark(#0369a1, #7dd3fc);
+  }
+  &[data-method="POST"] {
+    --method: light-dark(#15803d, #86efac);
+  }
+  &[data-method="PUT"] {
+    --method: light-dark(#a16207, #fcd34d);
+  }
+  &[data-method="PATCH"] {
+    --method: light-dark(#7e22ce, #d8b4fe);
+  }
+  &[data-method="DELETE"] {
+    --method: light-dark(#b91c1c, #fca5a5);
+  }
 }
 
 table.schema {

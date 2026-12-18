@@ -72,7 +72,7 @@ const asked = `/${Astro.params.route}`;
             {page.operations.map((o) => (
               <li>
                 <a href={`#${o.method.toLowerCase()}${o.addedBy === undefined ? "" : `-msc${o.addedBy}`}`}>
-                  <span class="method">{o.method}</span>
+                  <span class="method" data-method={o.method}>{o.method}</span>
                 </a>
                 {o.addedBy !== undefined && <MscPill number={o.addedBy} />}
                 {(o.entry?.summary ?? o.operation.summary) && <span class="lede"> — <Inline text={(o.entry?.summary ?? o.operation.summary)!} /></span>}

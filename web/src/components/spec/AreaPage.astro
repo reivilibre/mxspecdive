@@ -69,7 +69,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
           {endpoints.map(({ href, entry }) => (
             <li>
               <a href={href}>
-                <span class="method">{entry.method}</span> <code>{entry.path}</code>
+                <span class="method" data-method={entry.method}>{entry.method}</span> <code>{entry.path}</code>
               </a>
             </li>
           ))}

@@ -34,7 +34,7 @@ const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 <article class:list={["operation", { proposed: view.addedBy !== undefined }]} id={id}>
   <h2>
-    <span class="method">{view.method}</span> <code>{view.path}</code>
+    <span class="method" data-method={view.method}>{view.method}</span> <code>{view.path}</code>
   </h2>
   <p class="pills">
     {view.addedBy !== undefined && <MscPill number={view.addedBy} prefix="proposed by" />}
