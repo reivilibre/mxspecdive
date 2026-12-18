@@ -291,4 +291,47 @@ mod tests {
         assert_eq!(mentions.endpoints, ["client-server/joinRoomById"]);
         assert_eq!(mentions.events, ["m.room.member"]);
     }
+
+    fn operation(api: &str, operation_id: &str, path: &str) -> Operation {
+        Operation {
+            api: api.into(),
+            operation_id: operation_id.into(),
+            method: "GET".into(),
+            full_path: path.into(),
+            file: String::new(),
+            endpoint: routes::classify(path),
+            resolved: serde_json::Value::Null,
+        }
+    }
+
+    #[test]
+    fn finds_single_component_endpoints_within_their_api() {
+        let operations = [
+            operation("client-server", "sync", "/_matrix/client/v3/sync"),
+            operation(
+                "client-server",
+                "getPublicRooms",
+                "/_matrix/client/v3/publicRooms",
+            ),
+            operation(
+                "server-server",
+                "getPublicRooms",
+                "/_matrix/federation/v1/publicRooms",
+            ),
+        ];
+        let spec = Spec {
+            definitions: BTreeMap::new(),
+            operations: operations.into_iter().map(|o| (o.key(), o)).collect(),
+            events: BTreeMap::new(),
+            documents: BTreeMap::new(),
+        };
+        let vocabulary = Vocabulary::new(&spec);
+        let mentions = vocabulary.mentions(
+            "`/_matrix/client/v3/sync` times out, as does /_matrix/client/r0/publicRooms",
+        );
+        assert_eq!(
+            mentions.endpoints,
+            ["client-server/getPublicRooms", "client-server/sync"]
+        );
+    }
 }
