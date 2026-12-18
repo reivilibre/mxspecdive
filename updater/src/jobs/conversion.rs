@@ -11,15 +11,18 @@ use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
 use serde::Deserialize;
+use serde_json::Value;
 
+use super::ambiguity::find_quote;
 use super::{Context, Job, Profile, Subject, base_inputs, msc_tier, read_agent_toml, staleness};
+use crate::anchor::{Anchor, SchemaAnchor};
 use crate::git::{git, git_with_input};
 use crate::hashing::hash_str;
-use crate::model::{Conversion, EndpointAlias, MscMeta};
+use crate::model::{Conversion, EndpointAlias, MscBlock, MscMeta, UnstableName};
 use crate::msc;
 use crate::overlay::{self, conversion_path, overlay_path, patch_path};
 use crate::spec::Spec;
-use crate::spec::diff::Change;
+use crate::spec::diff::{Change, SPEC_DOCUMENT_PREFIX};
 use crate::spec::routes::unstable_alias;
 use crate::stack::{self, Stack};
 
@@ -42,11 +45,42 @@ struct AgentConversion {
     alias: Vec<EndpointAlias>,
     #[serde(default)]
     requires: Vec<u32>,
+    #[serde(default)]
+    unstable: Vec<AgentUnstable>,
+    #[serde(default)]
+    block: Vec<AgentBlock>,
+}
+
+/// What the MSC changes at a place: a quote from a spec document, or a
+/// place in a schema.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentBlock {
+    document: Option<String>,
+    #[serde(default)]
+    quote: String,
+    api: Option<String>,
+    operation_id: Option<String>,
+    event: Option<String>,
+    pointer: Option<String>,
+    text: String,
+}
+
+/// The unstable name of an event type or field the MSC adds.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentUnstable {
+    api: Option<String>,
+    operation_id: Option<String>,
+    event: Option<String>,
+    #[serde(default)]
+    pointer: String,
+    unstable: String,
 }
 
 /// What a conversion came to.
 enum Outcome {
-    Converted(String, AgentConversion),
+    Converted(String, AgentConversion, Vec<MscBlock>, Vec<UnstableName>),
     /// Needs these MSCs' changes first.
     Blocked(Vec<u32>, AgentConversion),
 }
@@ -175,6 +209,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         ],
     );
 
+    // What the MSC adds is what isn't in the spec with its stack applied.
+    let stacked = if stack.patches.is_empty() {
+        None
+    } else {
+        Some(Spec::load(&spec_dir).context("loading the spec with the MSCs it builds on")?)
+    };
+    let stacked = stacked.as_ref().unwrap_or(ctx.spec);
     let out = workspace.join("out/conversion.toml");
     let outcome = ctx.run_agent(job, &workspace, &[], &prompt, || {
         let mut problems = Vec::new();
@@ -207,9 +248,31 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
                 problems.push(format!("{path} is outside data/ and content/; revert it"));
             }
         }
-        if let Err(e) = Spec::load(&spec_dir) {
-            problems.push(format!("the spec no longer loads: {e:#}"));
-        } else if !patch.is_empty() {
+        let mut blocks = Vec::new();
+        let mut unstable = Vec::new();
+        match Spec::load(&spec_dir) {
+            Err(e) => problems.push(format!("the spec no longer loads: {e:#}")),
+            Ok(patched) => {
+                for (i, item) in agent.iter().flat_map(|a| a.block.iter().enumerate()) {
+                    match block_anchor(ctx.spec, &patched, item) {
+                        Ok(anchor) => blocks.push(MscBlock {
+                            anchor,
+                            text: item.text.trim().to_owned(),
+                        }),
+                        Err(problem) => problems.push(format!("block {}: {problem}", i + 1)),
+                    }
+                }
+                for item in agent.iter().flat_map(|a| &a.unstable) {
+                    match unstable_name(stacked, &patched, item) {
+                        Ok(name) => unstable.push(name),
+                        Err(problem) => {
+                            problems.push(format!("unstable name {:?}: {problem}", item.unstable))
+                        }
+                    }
+                }
+            }
+        }
+        if !patch.is_empty() && problems.is_empty() {
             for check in CHECKS {
                 match ctx.playpen.run_command(&job.key(), &spec_dir, &[], check) {
                     Ok(outcome) if outcome.success => {}
@@ -223,13 +286,13 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
             }
         }
         match (problems.is_empty(), agent) {
-            (true, Some(agent)) => Ok(Outcome::Converted(patch, agent)),
+            (true, Some(agent)) => Ok(Outcome::Converted(patch, agent, blocks, unstable)),
             _ => Err(problems),
         }
     })?;
     let direct = requires.get(&number).cloned().unwrap_or_default();
-    let (patch, agent) = match outcome {
-        Outcome::Converted(patch, agent) => (patch, agent),
+    let (patch, agent, block, mut unstable) = match outcome {
+        Outcome::Converted(patch, agent, blocks, unstable) => (patch, agent, blocks, unstable),
         Outcome::Blocked(needed, agent) => return block(ctx, job, direct, needed, agent),
     };
 
@@ -242,8 +305,12 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
         requires: direct,
         blocked: false,
         alias: aliases(number, &overlay.change, agent.alias),
-        unstable: Vec::new(),
-        block: Vec::new(),
+        unstable: {
+            unstable.sort();
+            unstable.dedup();
+            unstable
+        },
+        block,
         notes: agent.notes,
     };
     ctx.store.write_text(&patch_path(number), &patch)?;
@@ -355,6 +422,130 @@ fn changed_paths(spec_dir: &std::path::Path) -> Result<Vec<String>> {
         .collect())
 }
 
+/// The resolved schema that `api` and `operation_id`, or `event`, name in
+/// `spec`, if it has it.
+fn schema_of<'a>(
+    spec: &'a Spec,
+    api: Option<&str>,
+    operation_id: Option<&str>,
+    event: Option<&str>,
+) -> Result<Option<&'a Value>, String> {
+    match (api, operation_id, event) {
+        (Some(api), Some(operation_id), None) => Ok(spec
+            .operations
+            .get(&(api.to_owned(), operation_id.to_owned()))
+            .map(|o| &o.resolved)),
+        (None, None, Some(event)) => Ok(spec.events.get(event).map(|e| &e.resolved)),
+        _ => Err("name either api and operation_id, or event".to_owned()),
+    }
+}
+
+/// `client-server/getEvents`, `m.room.member`.
+fn schema_name(api: Option<&str>, operation_id: Option<&str>, event: Option<&str>) -> String {
+    event.map_or_else(
+        || format!("{}/{}", api.unwrap_or(""), operation_id.unwrap_or("")),
+        str::to_owned,
+    )
+}
+
+/// Where a block goes: a quote from the base spec's prose (as the site
+/// shows it), or a place in a schema of the spec with the MSC applied.
+fn block_anchor(base: &Spec, patched: &Spec, block: &AgentBlock) -> Result<Anchor, String> {
+    if block.text.trim().is_empty() {
+        return Err("a block needs text".to_owned());
+    }
+    let (api, operation_id, event) = (
+        block.api.as_deref(),
+        block.operation_id.as_deref(),
+        block.event.as_deref(),
+    );
+    if api.is_none() && operation_id.is_none() && event.is_none() && block.pointer.is_none() {
+        let document = block
+            .document
+            .as_deref()
+            .ok_or("give either a document and a quote from it, or a schema place")?;
+        let text = base.documents.get(document).ok_or_else(|| {
+            format!(
+                "{document} isn't a document of the spec; give its path in /work/spec, like \
+                 `content/client-server-api/_index.md`"
+            )
+        })?;
+        return find_quote(
+            &format!("{SPEC_DOCUMENT_PREFIX}{document}"),
+            text,
+            &block.quote,
+        )?
+        .map(Anchor::Text)
+        .ok_or_else(|| "a block in a document needs a quote".to_owned());
+    }
+    if block.document.is_some() || !block.quote.trim().is_empty() {
+        return Err("give either a quote or a schema place, not both".to_owned());
+    }
+    let pointer = block
+        .pointer
+        .as_deref()
+        .ok_or("a schema place needs a pointer (\"\" for the whole endpoint or event)")?;
+    let name = schema_name(api, operation_id, event);
+    let schema = schema_of(patched, api, operation_id, event)?
+        .ok_or_else(|| format!("{name} isn't in the spec, even with your changes"))?;
+    if schema.pointer(pointer).is_none() {
+        return Err(format!("pointer {pointer:?} doesn't exist in {name}"));
+    }
+    Ok(Anchor::Schema(SchemaAnchor {
+        api: api.map(str::to_owned),
+        operation_id: operation_id.map(str::to_owned),
+        event: event.map(str::to_owned),
+        pointer: pointer.to_owned(),
+    }))
+}
+
+/// Checks an unstable name is for an event or field that the MSC adds:
+/// in `patched`, but not in `base`.
+fn unstable_name(
+    base: &Spec,
+    patched: &Spec,
+    item: &AgentUnstable,
+) -> Result<UnstableName, String> {
+    let unstable = item.unstable.trim();
+    if unstable.is_empty() {
+        return Err("give the unstable name".to_owned());
+    }
+    let (api, operation_id, event) = (
+        item.api.as_deref(),
+        item.operation_id.as_deref(),
+        item.event.as_deref(),
+    );
+    if api.is_some() && item.pointer.is_empty() {
+        return Err("unstable paths of endpoints go in [[alias]]".to_owned());
+    }
+    let name = schema_name(api, operation_id, event);
+    let at = |spec: &Spec| -> Result<bool, String> {
+        Ok(schema_of(spec, api, operation_id, event)?
+            .is_some_and(|s| s.pointer(&item.pointer).is_some()))
+    };
+    if !at(patched)? {
+        return Err(format!(
+            "{name} has nothing at {:?}, even with your changes",
+            item.pointer
+        ));
+    }
+    if at(base)? {
+        return Err(format!(
+            "{name} already has {:?}: unstable names are only for what the MSC adds",
+            item.pointer
+        ));
+    }
+    Ok(UnstableName {
+        anchor: SchemaAnchor {
+            api: api.map(str::to_owned),
+            operation_id: operation_id.map(str::to_owned),
+            event: event.map(str::to_owned),
+            pointer: item.pointer.clone(),
+        },
+        unstable: unstable.to_owned(),
+    })
+}
+
 /// The agent's aliases, plus the conventional unstable path for every new
 /// endpoint it didn't give one for.
 fn aliases(number: u32, changes: &[Change], given: Vec<EndpointAlias>) -> Vec<EndpointAlias> {
@@ -426,7 +617,12 @@ mod tests {
         (base, patched)
     }
 
-    fn block(document: Option<&str>, quote: &str, event: Option<&str>, pointer: Option<&str>) -> AgentBlock {
+    fn block(
+        document: Option<&str>,
+        quote: &str,
+        event: Option<&str>,
+        pointer: Option<&str>,
+    ) -> AgentBlock {
         AgentBlock {
             document: document.map(str::to_owned),
             quote: quote.to_owned(),
@@ -441,10 +637,30 @@ mod tests {
     #[test]
     fn places_blocks_by_quote() {
         let (base, patched) = specs();
-        let anchor = block_anchor(&base, &patched, &block(Some("content/rooms.md"), "have names", None, None));
-        assert!(matches!(anchor, Ok(Anchor::Text(a)) if a.document == "spec:content/rooms.md" && a.exact == "have names"));
-        assert!(block_anchor(&base, &patched, &block(Some("content/rooms.md"), "have topics", None, None)).is_err());
-        assert!(block_anchor(&base, &patched, &block(Some("content/nowhere.md"), "have names", None, None)).is_err());
+        let anchor = block_anchor(
+            &base,
+            &patched,
+            &block(Some("content/rooms.md"), "have names", None, None),
+        );
+        assert!(
+            matches!(anchor, Ok(Anchor::Text(a)) if a.document == "spec:content/rooms.md" && a.exact == "have names")
+        );
+        assert!(
+            block_anchor(
+                &base,
+                &patched,
+                &block(Some("content/rooms.md"), "have topics", None, None)
+            )
+            .is_err()
+        );
+        assert!(
+            block_anchor(
+                &base,
+                &patched,
+                &block(Some("content/nowhere.md"), "have names", None, None)
+            )
+            .is_err()
+        );
         assert!(block_anchor(&base, &patched, &block(None, "have names", None, None)).is_err());
     }
 
@@ -452,13 +668,36 @@ mod tests {
     fn places_blocks_in_schemas() {
         let (base, patched) = specs();
         let pointer = "/properties/content/properties/y";
-        let anchor = block_anchor(&base, &patched, &block(None, "", Some("m.a"), Some(pointer)));
-        assert!(matches!(anchor, Ok(Anchor::Schema(a)) if a.event.as_deref() == Some("m.a") && a.pointer == pointer));
+        let anchor = block_anchor(
+            &base,
+            &patched,
+            &block(None, "", Some("m.a"), Some(pointer)),
+        );
+        assert!(
+            matches!(anchor, Ok(Anchor::Schema(a)) if a.event.as_deref() == Some("m.a") && a.pointer == pointer)
+        );
         assert!(block_anchor(&base, &patched, &block(None, "", Some("m.b"), Some(""))).is_ok());
-        assert!(block_anchor(&base, &patched, &block(None, "", Some("m.a"), Some("/nope"))).is_err());
+        assert!(
+            block_anchor(
+                &base,
+                &patched,
+                &block(None, "", Some("m.a"), Some("/nope"))
+            )
+            .is_err()
+        );
         assert!(block_anchor(&base, &patched, &block(None, "", Some("m.c"), Some(""))).is_err());
         assert!(
-            block_anchor(&base, &patched, &block(Some("content/rooms.md"), "have names", Some("m.a"), Some(""))).is_err()
+            block_anchor(
+                &base,
+                &patched,
+                &block(
+                    Some("content/rooms.md"),
+                    "have names",
+                    Some("m.a"),
+                    Some("")
+                )
+            )
+            .is_err()
         );
     }
 
@@ -486,9 +725,23 @@ mod tests {
         let name = unstable_name(&base, &patched, &unstable("m.b", "")).unwrap();
         assert_eq!(name.anchor.event.as_deref(), Some("m.b"));
         assert_eq!(name.unstable, "org.matrix.msc1.example");
-        assert!(unstable_name(&base, &patched, &unstable("m.a", "/properties/content/properties/y")).is_ok());
+        assert!(
+            unstable_name(
+                &base,
+                &patched,
+                &unstable("m.a", "/properties/content/properties/y")
+            )
+            .is_ok()
+        );
         assert!(unstable_name(&base, &patched, &unstable("m.a", "")).is_err());
-        assert!(unstable_name(&base, &patched, &unstable("m.a", "/properties/content/properties/x")).is_err());
+        assert!(
+            unstable_name(
+                &base,
+                &patched,
+                &unstable("m.a", "/properties/content/properties/x")
+            )
+            .is_err()
+        );
         assert!(unstable_name(&base, &patched, &unstable("m.c", "")).is_err());
     }
 
