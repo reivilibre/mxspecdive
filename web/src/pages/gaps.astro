@@ -15,6 +15,8 @@ const KINDS: Record<string, string> = {
   "msc-not-audited": "MSCs not audited",
   "areas-not-reviewed": "Spec areas not reviewed",
   "areas-not-audited": "Spec areas not audited",
+  "tickets-not-fetched": "Issues still being fetched",
+  "tickets-not-correlated": "Issues not correlated",
   "job-failing": "Failing jobs",
   "orphaned-anchors": "Orphaned anchors",
 };
@@ -25,6 +27,10 @@ function subjectLink(subject: string): { label: string; href: string | undefined
   const msc = /^msc\/(\d+)(\/support\/)?/.exec(subject);
   if (msc !== null) {
     return { label: `MSC${msc[1]}`, href: `/msc/${msc[1]}/${msc[2] ? "support/" : ""}`, msc: true };
+  }
+  const tickets = /^tickets\/github\/(.*)$/.exec(subject);
+  if (tickets !== null) {
+    return { label: tickets[1]!, href: `https://github.com/${tickets[1]}/issues`, msc: false };
   }
   const review = /^spec-review\/(.*)#[^#]*$/.exec(subject);
   const area = review === null ? undefined : s.areaById(review[1]!);
