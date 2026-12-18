@@ -61,3 +61,7 @@ test("lists the documents a document includes", () => {
     "content/rooms/fragments/v1-auth-rules.md",
   ]);
 });
+
+test("strips empty front matter", () => {
+  assert.deepEqual(stripFrontMatter("---\n---\nText.\n"), { title: undefined, weight: undefined, body: "Text.\n" });
+});
