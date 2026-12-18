@@ -4,12 +4,13 @@
 
 use anyhow::Result;
 
-use crate::config::Config;
+use crate::config::{Config, RepoRef};
 use crate::git::head_commit;
 use crate::jobs::FAILURES;
 use crate::jobs::divergence::{mentioned_mscs, support_path};
-use crate::model::{Ambiguities, Conversion, Failures, Gap, Gaps};
+use crate::model::{Ambiguities, Conversion, Cursors, Failures, Gap, Gaps, PullState, Ticket};
 use crate::msc;
+use crate::msc::CURSORS;
 use crate::overlay::conversion_path;
 use crate::reanchor::{anchored_files, for_each_anchor};
 use crate::spec::Spec;
@@ -177,6 +178,19 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
         }
     }
 
+    let cursors: Cursors = store.read_toml(CURSORS)?.unwrap_or_default();
+    let mut tickets = Vec::new();
+    for rel in anchored_files(store)? {
+        if rel.starts_with("tickets/")
+            && let Some(ticket) = store.read_toml::<Ticket>(&rel)?
+        {
+            tickets.push((rel, ticket));
+        }
+    }
+    for g in ticket_gaps(&crate::tickets::repositories(config), &cursors, &tickets) {
+        gap(g.subject, &g.kind, g.detail);
+    }
+
     let failures: Failures = store.read_toml(FAILURES)?.unwrap_or_default();
     for (job, failure) in failures.job {
         gap(
@@ -205,6 +219,54 @@ pub fn refresh(store: &mut Store, config: &Config, spec: &Spec, spec_commit: &st
     store.write_toml(PATH, &Gaps { gap: gaps })?;
     store.commit(&[PATH], "gaps: refresh")?;
     Ok(())
+}
+
+/// Repositories whose tickets are still being fetched, and how many open
+/// tickets that mention something are yet to be correlated, by repository.
+fn ticket_gaps(repos: &[RepoRef], cursors: &Cursors, tickets: &[(String, Ticket)]) -> Vec<Gap> {
+    let mut gaps = Vec::new();
+    for repo in repos {
+        let key = repo.storage_key();
+        let subject = format!("tickets/{key}");
+        let cursor = cursors.repository.get(&key);
+        // A listing that reached the end keeps its first page's ETag.
+        if cursor.is_none_or(|c| c.etag.is_none()) {
+            let detail = match cursor.and_then(|c| c.issues_since.as_deref()) {
+                Some(since) => format!("fetched up to {} so far", since.get(..10).unwrap_or(since)),
+                None => "not fetched yet".to_owned(),
+            };
+            gaps.push(Gap {
+                subject: subject.clone(),
+                kind: "tickets-not-fetched".into(),
+                detail,
+            });
+        }
+        let prefix = format!("{subject}/");
+        let candidates: Vec<&Ticket> = tickets
+            .iter()
+            .filter(|(rel, t)| {
+                rel.starts_with(&prefix) && t.state == PullState::Open && !t.mentions.is_empty()
+            })
+            .map(|(_, t)| t)
+            .collect();
+        let waiting = candidates
+            .iter()
+            .filter(|t| t.correlation.is_none())
+            .count();
+        if waiting > 0 {
+            gaps.push(Gap {
+                subject,
+                kind: "tickets-not-correlated".into(),
+                detail: format!(
+                    "{waiting} of {} open issues mentioning an MSC, endpoint or event not \
+                     correlated yet",
+                    candidates.len()
+                ),
+            });
+        }
+    }
+    gaps.sort();
+    gaps
 }
 
 #[cfg(test)]
