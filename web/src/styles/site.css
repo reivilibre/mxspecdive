@@ -748,9 +748,13 @@ li > .pill {
     color: var(--muted-foreground);
   }
   > a:hover,
-  > a:focus-visible {
+  > a:focus-visible,
+  &:target > a {
     color: var(--foreground);
     background: color-mix(in srgb, var(--note, currentColor) 12%, transparent);
+  }
+  &:target > a {
+    outline: 2px solid var(--ring);
   }
   svg {
     width: 1.05em;
@@ -824,6 +828,21 @@ ol.notes {
   .note-meta {
     color: var(--muted-foreground);
     font-size: var(--text-7);
+  }
+  .backref {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2em;
+    margin-inline-start: var(--space-2);
+    color: inherit;
+    text-decoration: none;
+    &:hover {
+      color: var(--link);
+    }
+  }
+  .backref svg {
+    width: 1em;
+    height: 1em;
   }
   .resolved {
     opacity: 0.6;

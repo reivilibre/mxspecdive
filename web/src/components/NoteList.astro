@@ -1,5 +1,5 @@
 ---
-import type { NumberedNote } from "../data/site.ts";
+import { noteAnchor, type NumberedNote } from "../data/site.ts";
 import NoteBody from "./NoteBody.astro";
 import NoteIcon from "./NoteIcon.astro";
 
@@ -22,7 +22,7 @@ const { notes, heading = "Notes" } = Astro.props;
               <NoteIcon kind={note.kind} />
             </span>
             <div>
-              <NoteBody note={note} />
+              <NoteBody note={note} backref={noteAnchor(note) === undefined ? undefined : `#${id}-ref`} />
             </div>
           </li>
         ))}

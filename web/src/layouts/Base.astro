@@ -94,6 +94,12 @@ const toc = Astro.slots.has("toc") ? (await Astro.slots.render("toc")).trim() : 
       </p>
     </footer>
     <script is:inline>
+      // Notes whose marker couldn't be placed have nothing to go back to.
+      for (const a of document.querySelectorAll("a.backref")) {
+        if (document.getElementById(a.hash.slice(1)) === null) {
+          a.remove();
+        }
+      }
       // Bring the current page into view in a sidebar that scrolls by itself.
       const sidenav = document.querySelector(".sidenav");
       const here = sidenav?.querySelector("[aria-current=page]");

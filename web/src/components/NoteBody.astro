@@ -1,4 +1,6 @@
 ---
+import ArrowUp from "@lucide/astro/icons/arrow-up";
+
 import { noteSummary, site, type Note } from "../data/site.ts";
 import Advice from "./Advice.astro";
 import Inline from "./Inline.astro";
@@ -7,9 +9,11 @@ import MscPill from "./MscPill.astro";
 
 interface Props {
   note: Note;
+  /** The note's marker, if it has one. */
+  backref?: string | undefined;
 }
 
-const { note } = Astro.props;
+const { note, backref } = Astro.props;
 const s = site();
 const { label, title } = noteSummary(note);
 
@@ -27,7 +31,14 @@ function shortCommit(commit: string): string {
 }
 ---
 
-<p class="note-meta">{label}</p>
+<p class="note-meta">
+  {label}
+  {backref && (
+    <a class="backref" href={backref}>
+      <ArrowUp aria-hidden="true" /> back to the text
+    </a>
+  )}
+</p>
 {
   note.kind === "ambiguity" && (
     <div class:list={{ resolved: note.ambiguity.resolved === true }}>

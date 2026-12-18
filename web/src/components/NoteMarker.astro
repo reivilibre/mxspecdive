@@ -12,7 +12,7 @@ const { note, id } = Astro.props.numbered;
 const { label, title } = noteSummary(note);
 ---
 
-<span class="note-ref" data-note-kind={note.kind} data-pagefind-ignore
+<span class="note-ref" id={`${id}-ref`} data-note-kind={note.kind} data-pagefind-ignore
   ><a href={`#${id}`} aria-describedby={`${id}-peek`}
     ><NoteIcon kind={note.kind} /><span class="visually-hidden">{label}</span></a
   ><span class="peek" role="tooltip" id={`${id}-peek`}><strong>{label}:</strong> {title}</span
