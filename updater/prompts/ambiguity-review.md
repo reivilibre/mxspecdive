@@ -17,11 +17,13 @@ reasonably be read more than one way. For example:
 - contradictions, within the MSC or with the current specification;
 - wording that is unclear, or a schema that is missing or incomplete.
 
-Only report a gap if two careful implementers who know the current
-specification well could each follow the MSC and still build behaviour that
-doesn't work together, or couldn't build it at all. If you're unsure whether
-something meets that bar, leave it out: a few real gaps are worth far more
-than a long list padded with nitpicks, and most MSCs have only a handful.
+Report a gap when a careful implementer who knows the specification well
+would have to guess at something that matters: where implementations
+following the MSC could diverge in ways users, servers or clients notice,
+could be insecure, or couldn't be built at all. A few real gaps are worth
+far more than a long list, and most MSCs have only a handful. If you're
+unsure whether a gap matters, report it as low severity rather than leaving
+it out.
 
 Don't report:
 
@@ -31,7 +33,7 @@ Don't report:
 - terms the specification defines, such as "joined" (a membership of
   `join`), "state event" or "server name": they mean what it says;
 - behaviour the MSC deliberately leaves to implementations, unless leaving
-  it open stops them working together;
+  it open causes the problems above;
 - matters of taste, and anything the current specification already answers.
 
 Severity is high if implementations following the MSC would fail to work

@@ -24,12 +24,13 @@ reasonably be read more than one way. For example:
   with the rest of the specification;
 - wording that is unclear, or a schema that is missing or incomplete.
 
-Only report a gap if two careful implementers who know the rest of the
-specification well could each follow this area and still build behaviour
-that doesn't work together, or couldn't build it at all. If you're unsure
-whether something meets that bar, leave it out: a few real gaps are worth
-far more than a long list padded with nitpicks, and most areas have only a
-handful, if any.
+Report a gap when a careful implementer who knows the specification well
+would have to guess at something that matters: where implementations
+following this area could diverge in ways users, servers or clients notice,
+could be insecure, or couldn't be built at all. A few real gaps are worth
+far more than a long list, and most areas have only a handful, if any. If
+you're unsure whether a gap matters, report it as low severity rather than
+leaving it out.
 
 Don't report:
 
@@ -38,7 +39,7 @@ Don't report:
 - terms the specification defines, such as "joined" (a membership of
   `join`), "state event" or "server name": they mean what it says;
 - behaviour the specification deliberately leaves to implementations,
-  unless leaving it open stops them working together;
+  unless leaving it open causes the problems above;
 - matters of taste, and anything the rest of the specification answers.
 
 Severity is high if implementations following the specification would fail
