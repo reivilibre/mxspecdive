@@ -753,7 +753,12 @@ mod tests {
                 Subject::MscImplementation(meta(n), i.into()),
             )
         };
-        let ticket = |rel: &str| job(Profile::TicketCorrelation, Subject::Ticket(rel.into()));
+        let ticket = |rel: &str| {
+            job(
+                Profile::TicketCorrelation,
+                Subject::Tickets(vec![rel.into()]),
+            )
+        };
 
         // Different MSCs, even with the same memory scope.
         assert!(!clash(&review(1), &convert(2), &requires));
@@ -817,7 +822,12 @@ mod tests {
     #[test]
     fn reserved_jobs_go_first_and_the_rest_keep_their_place() {
         let convert = |n| job(Profile::SpecConversion, Subject::Msc(meta(n)));
-        let ticket = |rel: &str| job(Profile::TicketCorrelation, Subject::Ticket(rel.into()));
+        let ticket = |rel: &str| {
+            job(
+                Profile::TicketCorrelation,
+                Subject::Tickets(vec![rel.into()]),
+            )
+        };
         let queue = || {
             vec![
                 convert(1),
@@ -845,6 +855,30 @@ mod tests {
         let mut jobs = queue();
         reserve(&mut jobs, Profile::TicketCorrelation, 0);
         assert_eq!(keys(&jobs), keys(&queue()));
+    }
+
+    #[test]
+    fn ticket_batches_are_named_after_their_first_ticket() {
+        let batch = |rels: &[&str]| {
+            job(
+                Profile::TicketCorrelation,
+                Subject::Tickets(rels.iter().map(|r| r.to_string()).collect()),
+            )
+        };
+        assert_eq!(
+            batch(&["tickets/a/1.toml"]).key(),
+            "tickets/a/1: ticket-correlation"
+        );
+        assert_eq!(
+            batch(&["tickets/a/3.toml", "tickets/a/1.toml", "tickets/b/2.toml"]).key(),
+            "tickets/a/3+2: ticket-correlation"
+        );
+        let requires = crate::stack::Requires::new();
+        assert!(clash(
+            &batch(&["tickets/a/3.toml", "tickets/a/1.toml"]),
+            &batch(&["tickets/a/1.toml"]),
+            &requires
+        ));
     }
 
     #[test]

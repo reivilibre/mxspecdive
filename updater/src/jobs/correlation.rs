@@ -260,3 +260,98 @@ pub fn run(ctx: &mut Context, job: &Job) -> Result<()> {
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Mentions;
+
+    fn candidate(number: u64, title: &str, updated_at: &str, new: bool) -> Candidate {
+        Candidate {
+            rel: format!("tickets/github/a/b/{number}.toml"),
+            ticket: Ticket {
+                repository: "a/b".into(),
+                number,
+                title: title.into(),
+                url: String::new(),
+                state: PullState::Open,
+                labels: Vec::new(),
+                author: String::new(),
+                created_at: String::new(),
+                updated_at: updated_at.into(),
+                body: String::new(),
+                mentions: Mentions {
+                    mscs: vec![4186],
+                    ..Mentions::default()
+                },
+                correlation: None,
+            },
+            new,
+            hash: format!("h{number}"),
+        }
+    }
+
+    fn rels(job: &Job) -> Vec<&str> {
+        match &job.subject {
+            Subject::Tickets(rels) => rels.iter().map(String::as_str).collect(),
+            _ => panic!("not a ticket batch"),
+        }
+    }
+
+    #[test]
+    fn batches_similar_tickets_together_most_urgent_first() {
+        let base = BTreeMap::from([("model".to_owned(), "m".to_owned())]);
+        let jobs = batch(
+            vec![
+                candidate(1, "Sliding sync drops timeline events", "2026-12-03", false),
+                candidate(2, "Push rules ignore encrypted rooms", "2026-12-02", false),
+                candidate(
+                    3,
+                    "Timeline events go missing over sliding sync",
+                    "2026-12-01",
+                    true,
+                ),
+            ],
+            &base,
+            2,
+        );
+        assert_eq!(jobs.len(), 2);
+        // Never correlated before, so it leads.
+        assert_eq!(
+            rels(&jobs[0]),
+            ["tickets/github/a/b/3.toml", "tickets/github/a/b/1.toml"]
+        );
+        assert!(jobs[0].new);
+        assert_eq!(jobs[0].updated_at, "2026-12-03");
+        assert_eq!(
+            jobs[0].inputs,
+            BTreeMap::from([
+                ("model".to_owned(), "m".to_owned()),
+                (
+                    "ticket tickets/github/a/b/1.toml".to_owned(),
+                    "h1".to_owned()
+                ),
+                (
+                    "ticket tickets/github/a/b/3.toml".to_owned(),
+                    "h3".to_owned()
+                ),
+            ])
+        );
+        assert_eq!(rels(&jobs[1]), ["tickets/github/a/b/2.toml"]);
+        assert!(!jobs[1].new);
+    }
+
+    #[test]
+    fn every_ticket_in_a_batch_needs_exactly_one_entry() {
+        let expected = ["github/a/b/1".to_owned(), "github/a/b/2".to_owned()];
+        assert!(coverage(&expected, &["github/a/b/2", "github/a/b/1"]).is_empty());
+        assert_eq!(
+            coverage(&expected, &["github/a/b/2", "github/a/b/3", "github/a/b/2"]),
+            [
+                "no [[ticket]] entry for github/a/b/1",
+                "2 [[ticket]] entries for github/a/b/2; give one",
+                "github/a/b/3 is not one of the tickets given",
+            ]
+        );
+    }
+}
