@@ -1,0 +1,23 @@
+---
+// The headings of a page's Markdown, for the "On this page" rail.
+import { headings } from "../../lib/markdown.ts";
+import Inline from "../Inline.astro";
+
+interface Props {
+  markdown: string;
+}
+
+const items = headings(Astro.props.markdown);
+---
+
+<ul>
+  {
+    items.map((h) => (
+      <li class={`depth-${h.depth}`}>
+        <a href={`#${h.id}`}>
+          <Inline text={h.title} />
+        </a>
+      </li>
+    ))
+  }
+</ul>

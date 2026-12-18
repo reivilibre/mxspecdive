@@ -2,6 +2,7 @@
 // A spec area: its prose, with what MSCs propose for it and every note
 // about it.
 import Inline from "../Inline.astro";
+import Toc from "../nav/Toc.astro";
 import NoteList from "../NoteList.astro";
 import Prose from "../Prose.astro";
 import SupportTable from "../SupportTable.astro";
@@ -9,7 +10,7 @@ import type { AreaEntry } from "../../data/schema.ts";
 import { documentKey, numbered, site } from "../../data/site.ts";
 import Base from "../../layouts/Base.astro";
 import { stripFrontMatter } from "../../lib/hugo.ts";
-import { headingSource } from "../../lib/markdown.ts";
+import { headings, headingSource } from "../../lib/markdown.ts";
 import Breadcrumbs from "./Breadcrumbs.astro";
 
 interface Props {
@@ -50,6 +51,7 @@ const endpoints = (area.endpoints ?? []).flatMap((key) => {
 
 <Base title={area.title}>
   <Breadcrumbs documentKey={documentKey(area.document)} />
+  {headings(text).length > 1 && <Toc slot="toc" markdown={text} />}
   <h1 id={area.heading}><Inline text={area.title} /></h1>
   <article class="prose">
     <Prose

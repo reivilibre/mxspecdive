@@ -3,11 +3,13 @@ import type { GetStaticPaths } from "astro";
 
 import Inline from "../../../components/Inline.astro";
 import MscHeader from "../../../components/MscHeader.astro";
+import Toc from "../../../components/nav/Toc.astro";
 import NoteList from "../../../components/NoteList.astro";
 import Prose from "../../../components/Prose.astro";
 import type { Msc } from "../../../data/load.ts";
 import { numbered, pageHref, site } from "../../../data/site.ts";
 import Base from "../../../layouts/Base.astro";
+import { headings } from "../../../lib/markdown.ts";
 
 export const getStaticPaths = (() =>
   site().mscs.map((msc) => ({
@@ -23,6 +25,7 @@ const { msc } = Astro.props;
 const s = site();
 const n = msc.meta.number;
 const notes = numbered(s.mscNotes(msc), "");
+const text = msc.text?.replace(/^\s*# [^\n]*\n/, "");
 const changes = msc.meta.included ? (msc.overlay?.change ?? []) : [];
 
 const endpoints = changes.flatMap((c) => (c.change === "endpoint-added" ? [c] : []));
@@ -50,6 +53,7 @@ for (const area of s.data.areas) {
 
 <Base title={`MSC${n}`} description={msc.meta.title}>
   <MscHeader msc={msc} current="text" />
+  {text !== undefined && headings(text).length > 1 && <Toc slot="toc" markdown={text} />}
 
   {
     changes.length > 0 && (
@@ -123,11 +127,11 @@ for (const area of s.data.areas) {
 
   <section class="prose" aria-label="Proposal text">
     {
-      msc.text === undefined ? (
+      text === undefined ? (
         <p class="lede">No proposal text was found for this MSC.</p>
       ) : (
         <Prose
-          markdown={msc.text.replace(/^\s*# [^\n]*\n/, "")}
+          markdown={text}
           document={`msc/${n}/text.md`}
           notes={notes}
           rewriteHref={(href) => s.mscHref(href, msc)}

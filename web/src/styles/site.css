@@ -319,6 +319,10 @@ main {
       border-inline-start-color: var(--foreground);
     }
   }
+  code {
+    padding: 0;
+    background: none;
+  }
   .depth-3 a {
     padding-inline-start: var(--space-6);
   }

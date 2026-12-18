@@ -95,6 +95,24 @@ export function headingSource(source: string): { title: string; id: string } {
   return { title, id: attributes?.id ?? headingId(title) };
 }
 
+/** The headings (`##` to `####`) in Markdown, for a table of contents. */
+export function headings(markdown: string): { depth: number; title: string; id: string }[] {
+  const out: { depth: number; title: string; id: string }[] = [];
+  let fenced = false;
+  for (const line of markdown.split("\n")) {
+    const trimmed = line.trimStart();
+    if (/^(```|~~~)/.test(trimmed)) {
+      fenced = !fenced;
+      continue;
+    }
+    const match = fenced ? null : /^(#{2,4}) +(.*)$/.exec(trimmed);
+    if (match !== null) {
+      out.push({ depth: match[1]!.length, ...headingSource(match[2]!) });
+    }
+  }
+  return out;
+}
+
 function textOf(node: Element): string {
   let out = "";
   for (const child of node.children) {
