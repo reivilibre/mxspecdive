@@ -12,13 +12,18 @@ export type Shortcode =
   | { kind: "include"; document: string; title: string }
   | { kind: "other"; name: string; args: Record<string, string> };
 
-export function stripFrontMatter(text: string): { title: string | undefined; body: string } {
+export function stripFrontMatter(text: string): {
+  title: string | undefined;
+  weight: number | undefined;
+  body: string;
+} {
   const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
   if (match === null) {
-    return { title: undefined, body: text };
+    return { title: undefined, weight: undefined, body: text };
   }
   const title = /^title:\s*"?(.*?)"?\s*$/m.exec(match[1]!)?.[1];
-  return { title, body: text.slice(match[0].length) };
+  const weight = /^weight:\s*(-?\d+)\s*$/m.exec(match[1]!)?.[1];
+  return { title, weight: weight === undefined ? undefined : Number(weight), body: text.slice(match[0].length) };
 }
 
 const BOX_LABELS: Record<string, string> = {
