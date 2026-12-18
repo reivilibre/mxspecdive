@@ -179,7 +179,7 @@ mod tests {
             .unwrap();
 
         let workspace = tempfile::tempdir().unwrap();
-        seed(&store, "divergence-audit/synapse", workspace.path()).unwrap();
+        let seeded = seed(&store, "divergence-audit/synapse", workspace.path()).unwrap();
         let memories = maki_memories(workspace.path());
         assert_eq!(
             std::fs::read_to_string(memories.join("layout.md")).unwrap(),
@@ -187,7 +187,15 @@ mod tests {
         );
 
         // Nothing new: nothing to keep.
-        assert!(!collect(&store, "divergence-audit/synapse", workspace.path()).unwrap());
+        assert!(
+            !collect(
+                &store,
+                "divergence-audit/synapse",
+                workspace.path(),
+                &seeded
+            )
+            .unwrap()
+        );
 
         std::fs::write(
             memories.join("gotchas.md"),
@@ -195,13 +203,63 @@ mod tests {
         )
         .unwrap();
         std::fs::remove_file(memories.join("layout.md")).unwrap();
-        assert!(collect(&store, "divergence-audit/synapse", workspace.path()).unwrap());
+        assert!(
+            collect(
+                &store,
+                "divergence-audit/synapse",
+                workspace.path(),
+                &seeded
+            )
+            .unwrap()
+        );
         assert!(store.exists("agent-memory/divergence-audit/synapse/gotchas.md"));
         assert!(!store.exists("agent-memory/divergence-audit/synapse/layout.md"));
 
         // Oversized notes are not kept.
         std::fs::write(memories.join("huge.md"), vec![b'x'; 30 * 1024]).unwrap();
-        assert!(!collect(&store, "divergence-audit/synapse", workspace.path()).unwrap());
+        assert!(
+            !collect(
+                &store,
+                "divergence-audit/synapse",
+                workspace.path(),
+                &seeded
+            )
+            .unwrap()
+        );
         assert!(!store.exists("agent-memory/divergence-audit/synapse/huge.md"));
+    }
+
+    #[test]
+    fn merges_the_notes_of_jobs_run_together() {
+        let data = tempfile::tempdir().unwrap();
+        git(data.path(), &["init", "-q"]).unwrap();
+        let store = Store::open(data.path(), false, 10).unwrap();
+        store.write_text("agent-memory/review/a.md", "A\n").unwrap();
+
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let first_seeded = seed(&store, "review", first.path()).unwrap();
+        let second_seeded = seed(&store, "review", second.path()).unwrap();
+        std::fs::write(maki_memories(first.path()).join("one.md"), "1\n").unwrap();
+        std::fs::write(maki_memories(second.path()).join("two.md"), "2\n").unwrap();
+        std::fs::remove_file(maki_memories(second.path()).join("a.md")).unwrap();
+
+        assert!(collect(&store, "review", first.path(), &first_seeded).unwrap());
+        assert!(collect(&store, "review", second.path(), &second_seeded).unwrap());
+        assert!(!store.exists("agent-memory/review/a.md"));
+        assert_eq!(
+            store
+                .read_text("agent-memory/review/one.md")
+                .unwrap()
+                .as_deref(),
+            Some("1\n")
+        );
+        assert_eq!(
+            store
+                .read_text("agent-memory/review/two.md")
+                .unwrap()
+                .as_deref(),
+            Some("2\n")
+        );
     }
 }
