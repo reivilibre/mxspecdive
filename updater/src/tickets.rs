@@ -337,4 +337,27 @@ mod tests {
             ["client-server/getPublicRooms", "client-server/sync"]
         );
     }
+
+    #[test]
+    fn finds_endpoints_with_queries_or_at_the_end_of_a_sentence() {
+        let operation = operation("client-server", "sync", "/_matrix/client/v3/sync");
+        let spec = Spec {
+            definitions: BTreeMap::new(),
+            operations: BTreeMap::from([(operation.key(), operation)]),
+            events: BTreeMap::new(),
+            documents: BTreeMap::new(),
+        };
+        let vocabulary = Vocabulary::new(&spec);
+        for text in [
+            "GET /_matrix/client/v3/sync?since=s1_2&timeout=30000 hangs",
+            "It hangs in /_matrix/client/v3/sync.",
+            "Calling /_matrix/client/v3/sync/: it hangs",
+        ] {
+            assert_eq!(
+                vocabulary.mentions(text).endpoints,
+                ["client-server/sync"],
+                "{text}"
+            );
+        }
+    }
 }
