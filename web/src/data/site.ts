@@ -126,6 +126,8 @@ export interface Site {
   areaTextChanges(area: S.AreaEntry): Proposed<TextChange>[];
   areaNotes(area: S.AreaEntry): Note[];
   mscNotes(msc: Msc): Note[];
+  /** Low-severity ambiguities, which only the nitpicking page shows. */
+  nitpicks: Extract<Note, { kind: "ambiguity" }>[];
   implementationName(id: string): string;
   endpointHref(api: string, operationId: string): string | undefined;
   eventHref(event: string): string | undefined;
@@ -301,9 +303,13 @@ function build(d: Data): Site {
     }
     return false;
   };
+  const nitpicks: Extract<Note, { kind: "ambiguity" }>[] = [];
   for (const msc of d.mscs.values()) {
     for (const ambiguity of msc.ambiguities?.ambiguity ?? []) {
       const note: Note = { kind: "ambiguity", ambiguity, from: { msc: msc.meta.number } };
+      if (ambiguity.severity === "low") {
+        nitpicks.push(note);
+      }
       push(notesByMsc, msc.meta.number, note);
       placeBySchemaAnchor(note);
     }
@@ -314,6 +320,9 @@ function build(d: Data): Site {
   for (const area of d.areas) {
     for (const ambiguity of d.areaReviews.get(area.id)?.ambiguities?.ambiguity ?? []) {
       const note: Note = { kind: "ambiguity", ambiguity, from: { area } };
+      if (ambiguity.severity === "low") {
+        nitpicks.push(note);
+      }
       push(notesByArea, area.id, note);
       placeBySchemaAnchor(note);
     }
@@ -691,6 +700,7 @@ function build(d: Data): Site {
     areaTextChanges: (area) => textChangesByArea.get(area.id) ?? [],
     areaNotes: (area) => notesByArea.get(area.id) ?? [],
     mscNotes: (msc) => notesByMsc.get(msc.meta.number) ?? [],
+    nitpicks,
     implementationName,
     endpointHref: (api, operationId) => operationRoutes.get(`${api}/${operationId}`),
     eventHref: (event) => {
