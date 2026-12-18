@@ -578,6 +578,129 @@ mod tests {
         );
     }
 
+    fn meta(number: u32) -> MscMeta {
+        MscMeta {
+            number,
+            title: String::new(),
+            url: String::new(),
+            author: String::new(),
+            state: PullState::Open,
+            labels: Vec::new(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            pull_request: number,
+            head_commit: None,
+            proposal_path: None,
+            text_hash: None,
+            included: true,
+            exclusion_reason: None,
+        }
+    }
+
+    fn job(profile: Profile, subject: Subject) -> Job {
+        Job {
+            profile,
+            subject,
+            inputs: BTreeMap::new(),
+            tier: 0,
+            new: true,
+            heat: 0,
+            updated_at: String::new(),
+        }
+    }
+
+    fn clash(a: &Job, b: &Job, requires: &crate::stack::Requires) -> bool {
+        conflicts(&claims(a, requires), &claims(b, requires))
+    }
+
+    #[test]
+    fn claimed_paths_conflict_by_whole_components() {
+        let claim = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+        assert!(conflicts(&claim(&["msc/1"]), &claim(&["msc/1"])));
+        assert!(conflicts(
+            &claim(&["msc/1"]),
+            &claim(&["msc/1/ambiguities.toml"])
+        ));
+        assert!(conflicts(
+            &claim(&["msc/1/x", "b"]),
+            &claim(&["a", "msc/1"])
+        ));
+        assert!(!conflicts(&claim(&["msc/1"]), &claim(&["msc/12"])));
+        assert!(!conflicts(&claim(&[]), &claim(&["msc/1"])));
+    }
+
+    #[test]
+    fn jobs_on_different_subjects_run_together() {
+        let requires = crate::stack::Requires::new();
+        let convert = |n| job(Profile::SpecConversion, Subject::Msc(meta(n)));
+        let review = |n| job(Profile::AmbiguityReview, Subject::Msc(meta(n)));
+        let audit = |n, i: &str| {
+            job(
+                Profile::DivergenceAudit,
+                Subject::MscImplementation(meta(n), i.into()),
+            )
+        };
+        let ticket = |rel: &str| job(Profile::TicketCorrelation, Subject::Ticket(rel.into()));
+
+        // Different MSCs, even with the same memory scope.
+        assert!(!clash(&review(1), &convert(2), &requires));
+        assert!(!clash(&review(1), &review(2), &requires));
+        assert!(!clash(&convert(1), &convert(2), &requires));
+        assert!(!clash(
+            &audit(1, "synapse"),
+            &audit(2, "matrix-js-sdk"),
+            &requires
+        ));
+        assert!(!clash(
+            &ticket("tickets/a/1.toml"),
+            &ticket("tickets/a/2.toml"),
+            &requires
+        ));
+        // Different implementations on the same MSC.
+        assert!(!clash(
+            &audit(1, "synapse"),
+            &audit(1, "matrix-js-sdk"),
+            &requires
+        ));
+        // The same MSC.
+        assert!(clash(&review(1), &convert(1), &requires));
+        assert!(clash(&audit(1, "synapse"), &convert(1), &requires));
+        // The same implementation's divergences.
+        assert!(clash(&audit(1, "synapse"), &audit(2, "synapse"), &requires));
+    }
+
+    #[test]
+    fn conversions_claim_what_they_build_on() {
+        let requires = crate::stack::Requires::from([(2, vec![1]), (1, vec![]), (3, vec![])]);
+        let review = |n| job(Profile::AmbiguityReview, Subject::Msc(meta(n)));
+        let convert2 = job(Profile::SpecConversion, Subject::Msc(meta(2)));
+        assert!(clash(&convert2, &review(1), &requires));
+        assert!(!clash(&convert2, &review(3), &requires));
+    }
+
+    #[test]
+    fn anchor_relocation_claims_the_files_it_rewrites() {
+        let requires = crate::stack::Requires::new();
+        let relocate = job(
+            Profile::AnchorRelocation,
+            Subject::Document(
+                "msc/1/text.md".into(),
+                vec![
+                    "msc/1/ambiguities.toml".into(),
+                    "divergence/synapse/x.toml".into(),
+                ],
+            ),
+        );
+        let review = |n| job(Profile::AmbiguityReview, Subject::Msc(meta(n)));
+        let audit = job(
+            Profile::DivergenceAudit,
+            Subject::MscImplementation(meta(5), "synapse".into()),
+        );
+        assert!(clash(&relocate, &review(1), &requires));
+        assert!(clash(&relocate, &audit, &requires));
+        assert!(!clash(&relocate, &review(2), &requires));
+    }
+
     #[test]
     fn slugs() {
         assert!(is_slug("missing-max-length-2"));
