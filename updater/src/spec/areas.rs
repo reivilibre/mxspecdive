@@ -185,11 +185,7 @@ fn has_prose(text: &str) -> bool {
 }
 
 fn heading_title(line: &str) -> String {
-    let title = line.trim_start_matches('#').trim();
-    match title.rfind("{#") {
-        Some(open) if title.ends_with('}') => title[..open].trim().to_owned(),
-        _ => title.to_owned(),
-    }
+    markdown::heading_parts(line).0.to_owned()
 }
 
 /// The value of `name="value"` in a shortcode's arguments.

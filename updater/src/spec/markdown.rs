@@ -144,11 +144,9 @@ pub fn heading_level(line: &str) -> Option<usize> {
 /// The ID Hugo gives a heading line: an explicit `{#id}`, else goldmark's
 /// automatic one.
 pub fn heading_id(line: &str) -> String {
-    let title = line.trim_start_matches('#').trim();
-    if let Some(open) = title.rfind("{#")
-        && title.ends_with('}')
-    {
-        return title[open + 2..title.len() - 1].trim().to_owned();
+    let (title, id) = heading_parts(line);
+    if let Some(id) = id {
+        return id.to_owned();
     }
     let mut id = String::new();
     for c in title.chars() {
@@ -159,6 +157,27 @@ pub fn heading_id(line: &str) -> String {
         }
     }
     id
+}
+
+/// A heading line's title, without its trailing attribute block (`{#id}`,
+/// `{id="id" .class}`), and the ID that block gives, if any.
+pub fn heading_parts(line: &str) -> (&str, Option<&str>) {
+    let title = line.trim_start_matches('#').trim();
+    let Some(open) = title.rfind('{').filter(|_| title.ends_with('}')) else {
+        return (title, None);
+    };
+    let mut id = None;
+    for attribute in title[open + 1..title.len() - 1].split_whitespace() {
+        if let Some(value) = attribute.strip_prefix('#') {
+            id = Some(value);
+        } else if let Some(value) = attribute.strip_prefix("id=") {
+            id = Some(value.trim_matches('"'));
+        } else if !attribute.starts_with('.') && !attribute.contains('=') {
+            // Not an attribute block, just braces.
+            return (title, None);
+        }
+    }
+    (title[..open].trim_end(), id)
 }
 
 #[cfg(test)]
