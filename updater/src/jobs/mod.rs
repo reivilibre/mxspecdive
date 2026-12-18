@@ -796,6 +796,39 @@ mod tests {
     }
 
     #[test]
+    fn reserved_jobs_go_first_and_the_rest_keep_their_place() {
+        let convert = |n| job(Profile::SpecConversion, Subject::Msc(meta(n)));
+        let ticket = |rel: &str| job(Profile::TicketCorrelation, Subject::Ticket(rel.into()));
+        let queue = || {
+            vec![
+                convert(1),
+                ticket("tickets/a/1.toml"),
+                convert(2),
+                ticket("tickets/a/2.toml"),
+                ticket("tickets/a/3.toml"),
+            ]
+        };
+        let keys = |jobs: &[Job]| jobs.iter().map(Job::key).collect::<Vec<_>>();
+
+        let mut jobs = queue();
+        reserve(&mut jobs, Profile::TicketCorrelation, 2);
+        assert_eq!(
+            keys(&jobs),
+            [
+                "tickets/a/1: ticket-correlation",
+                "tickets/a/2: ticket-correlation",
+                "msc/1: spec-conversion",
+                "msc/2: spec-conversion",
+                "tickets/a/3: ticket-correlation",
+            ]
+        );
+
+        let mut jobs = queue();
+        reserve(&mut jobs, Profile::TicketCorrelation, 0);
+        assert_eq!(keys(&jobs), keys(&queue()));
+    }
+
+    #[test]
     fn slugs() {
         assert!(is_slug("missing-max-length-2"));
         assert!(!is_slug("Missing"));
