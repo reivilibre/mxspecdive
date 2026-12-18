@@ -13,11 +13,12 @@ function run(text: string): { out: string; codes: Shortcode[] } {
 }
 
 test("strips front matter", () => {
-  assert.deepEqual(stripFrontMatter('---\ntitle: "Rooms"\ntype: docs\n---\n\nText.\n'), {
+  assert.deepEqual(stripFrontMatter('---\ntitle: "Rooms"\ntype: docs\nweight: 60\n---\n\nText.\n'), {
     title: "Rooms",
+    weight: 60,
     body: "\nText.\n",
   });
-  assert.deepEqual(stripFrontMatter("Text.\n"), { title: undefined, body: "Text.\n" });
+  assert.deepEqual(stripFrontMatter("Text.\n"), { title: undefined, weight: undefined, body: "Text.\n" });
 });
 
 test("turns boxes into blockquotes", () => {
