@@ -165,8 +165,17 @@ const fragment =
   )
 }
 {
+  code.kind === "other" && code.name === "proposal-tables" && (
+    <p>
+      See <a href="/msc/">the MSCs</a> this site follows; GitHub lists{" "}
+      <a href="https://github.com/matrix-org/matrix-spec-proposals/pulls?q=label%3Aproposal">every proposal</a>.
+    </p>
+  )
+}
+{
   code.kind === "other" &&
-    sasEmoji === undefined && (
+    sasEmoji === undefined &&
+    code.name !== "proposal-tables" && (
     <em class="lede">
       ({code.args["alt"] ?? `${code.name} not shown here`})
     </em>
