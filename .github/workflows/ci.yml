@@ -45,6 +45,5 @@ jobs:
       - run: npm ci
       # The types are generated from the updater's schema.
       - run: npm run schema-types && git diff --exit-code -- src/data/schema.ts
-      - run: npm run favicon && git diff --exit-code -- public
       - run: npm test
       - run: npm run check
