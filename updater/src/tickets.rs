@@ -223,7 +223,13 @@ impl Vocabulary {
             let Some(at) = token.find("/_matrix/") else {
                 continue;
             };
-            let path = crate::spec::routes::classify(&token[at..]);
+            // Without any query or fragment, or the punctuation of a sentence.
+            let path = token[at..]
+                .split(['?', '#'])
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches(['.', ',', ':', ';', '!']);
+            let path = crate::spec::routes::classify(path);
             let components: Vec<&str> = path.rest.trim_end_matches('/').split('/').collect();
             for (section, pattern, key) in &self.endpoints {
                 if *section == path.section
