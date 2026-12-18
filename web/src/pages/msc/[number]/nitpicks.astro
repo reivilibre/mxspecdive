@@ -1,0 +1,50 @@
+---
+// Low-severity ambiguities: kept off the proposal's text, so as not to drown
+// out the ones that matter.
+import type { GetStaticPaths } from "astro";
+
+import MscHeader from "../../../components/MscHeader.astro";
+import NoteBody from "../../../components/NoteBody.astro";
+import NoteIcon from "../../../components/NoteIcon.astro";
+import type { Msc } from "../../../data/load.ts";
+import { site } from "../../../data/site.ts";
+import Base from "../../../layouts/Base.astro";
+
+export const getStaticPaths = (() =>
+  site().mscs.map((msc) => ({
+    params: { number: String(msc.meta.number) },
+    props: { msc },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  msc: Msc;
+}
+
+const { msc } = Astro.props;
+const nitpicks = site().nitpicks.filter((note) => "msc" in note.from && note.from.msc === msc.meta.number);
+---
+
+<Base title={`MSC${msc.meta.number} nitpicks`} description={msc.meta.title}>
+  <MscHeader msc={msc} current="nitpicks" />
+  <p class="lede">
+    Low-severity ambiguities, found by an LLM reviewing the proposal. They're left off the proposal's
+    text, which lists the rest.
+  </p>
+  {nitpicks.length === 0 && <p>None so far.</p>}
+  {
+    nitpicks.length > 0 && (
+      <ol class="notes">
+        {nitpicks.map((note, i) => (
+          <li id={`note-${i + 1}`} data-note-kind={note.kind}>
+            <span class="note-icon">
+              <NoteIcon kind={note.kind} />
+            </span>
+            <div>
+              <NoteBody note={note} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    )
+  }
+</Base>

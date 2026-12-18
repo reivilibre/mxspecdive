@@ -558,7 +558,7 @@ blockquote.box {
   }
 }
 
-/* Views of the same thing (an MSC's text and its support), as tabs. */
+/* Views of the same thing (an MSC's text, its support and its nitpicks), as tabs. */
 nav.tabs {
   display: flex;
   gap: var(--space-1);

@@ -1,15 +1,17 @@
 ---
 import type { Msc } from "../data/load.ts";
+import { site } from "../data/site.ts";
 import Avatar from "./Avatar.astro";
 
 interface Props {
   msc: Msc;
-  current: "text" | "support";
+  current: "text" | "support" | "nitpicks";
 }
 
 const { msc, current } = Astro.props;
 const { meta } = msc;
 const title = meta.title.replace(/^\[?WIP\]?\s*/i, "").replace(/^MSC\s*\d+\s*[:\-–]?\s*/i, "");
+const nitpicks = site().nitpicks.filter((note) => "msc" in note.from && note.from.msc === meta.number).length;
 const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
 ---
 
@@ -36,6 +38,9 @@ const fcp = meta.labels.filter((l) => /final-comment-period/.test(l));
     <a href={`/msc/${meta.number}/`} aria-current={current === "text" ? "page" : undefined}>Proposal</a>
     <a href={`/msc/${meta.number}/support/`} aria-current={current === "support" ? "page" : undefined}
       >Implementation support</a
+    >
+    <a href={`/msc/${meta.number}/nitpicks/`} aria-current={current === "nitpicks" ? "page" : undefined}
+      >Nitpicks{nitpicks > 0 && ` (${nitpicks})`}</a
     >
   </nav>
 </header>
