@@ -529,6 +529,10 @@ function build(d: Data): Site {
   }
   for (const msc of included) {
     for (const alias of msc.conversion?.alias ?? []) {
+      // Older conversions alias some paths to themselves.
+      if (alias.unstable_path === alias.stable_path) {
+        continue;
+      }
       const target = [...endpointPages.values()].find((p) => p.path === alias.stable_path);
       // Aliases are per method, but methods share a page (and their path).
       const known = target?.aliases.some((a) => a.path === alias.unstable_path && a.msc === msc.meta.number);
