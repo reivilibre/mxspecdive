@@ -24,10 +24,10 @@ in_spec_label = "merged"
 in_spec = []
 not_in_spec = []
 fcp_labels = ["proposed-final-comment-period", "final-comment-period"]
-max_pages_per_run = 20
+max_pages_per_run = 32
 
 [tickets]
-max_pages_per_run = 10
+max_pages_per_run = 16
 max_body_chars = 8000
 
 [[implementation]]
@@ -108,9 +108,9 @@ proxy_port = 8787
 proxy_host = "msd-proxy"
 
 [budget]
-max_jobs = 64
+max_jobs = 128
 # Independent jobs run at the same time: agents mostly wait on the LLM.
-parallel_jobs = 3
+parallel_jobs = 4
 max_wall_minutes = 240
 max_tokens = 20_000_000
 max_requests = 4000
