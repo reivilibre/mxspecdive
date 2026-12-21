@@ -653,9 +653,13 @@ fn event_kinds(
 }
 
 /// The agent's aliases, plus the conventional unstable path for every new
-/// endpoint it didn't give one for.
+/// endpoint it didn't give one for. An alias of a path to itself is no alias:
+/// agents write those when the MSC gives no unstable path.
 fn aliases(number: u32, changes: &[Change], given: Vec<EndpointAlias>) -> Vec<EndpointAlias> {
-    let mut aliases: BTreeSet<EndpointAlias> = given.into_iter().collect();
+    let mut aliases: BTreeSet<EndpointAlias> = given
+        .into_iter()
+        .filter(|a| a.unstable_path != a.stable_path)
+        .collect();
     for change in changes {
         if let Change::EndpointAdded { method, path, .. } = change
             && !aliases
