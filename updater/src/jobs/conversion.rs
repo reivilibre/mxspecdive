@@ -851,6 +851,34 @@ mod tests {
         assert!(unstable_name(&base, &patched, &unstable("m.c", "")).is_err());
     }
 
+    #[test]
+    fn replaces_aliases_that_are_their_own_stable_path() {
+        let path = "/_matrix/client/v1/rooms/{roomId}/labels";
+        let added = Change::EndpointAdded {
+            api: "client-server".to_owned(),
+            operation_id: "getRoomLabels".to_owned(),
+            method: "GET".to_owned(),
+            path: path.to_owned(),
+            route: "/api/client/v1/rooms/_roomId_/labels".to_owned(),
+            file: "data/api/client-server/labels.yaml".to_owned(),
+            operation_json: "{}".to_owned(),
+        };
+        let given = EndpointAlias {
+            method: "GET".to_owned(),
+            stable_path: path.to_owned(),
+            unstable_path: path.to_owned(),
+        };
+        assert_eq!(
+            aliases(4152, &[added], vec![given]),
+            [EndpointAlias {
+                method: "GET".to_owned(),
+                stable_path: path.to_owned(),
+                unstable_path: "/_matrix/client/unstable/org.matrix.msc4152/rooms/{roomId}/labels"
+                    .to_owned(),
+            }],
+        );
+    }
+
     fn kind(event: &str, kind: EventKind) -> EventKindEntry {
         EventKindEntry {
             event: event.to_owned(),
